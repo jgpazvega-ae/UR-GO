@@ -1,0 +1,6 @@
+# Default reviewer for everything. Safety-relevant code is called out explicitly so it is never merged unreviewed.
+*                         @jgpazvega-ae
+/core/security/           @jgpazvega-ae
+/robot/dashboard/         @jgpazvega-ae
+/server/http.ts           @jgpazvega-ae
+/docs/security.md         @jgpazvega-ae
