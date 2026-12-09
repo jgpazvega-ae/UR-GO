@@ -14,7 +14,7 @@ Java 8 / Maven / OSGi. A **thin Swing client** that talks to the UR GO Core over
   `mvn install:install-file -Dfile=<SDK>/.../urcap-api-<ver>.jar -DgroupId=com.ur.urcap -DartifactId=api -Dversion=<ver> -Dpackaging=jar`
   and `mvn package -Purcap -Durcap.api.version=<ver>`.
   If the jar's embedded POM needs a parent POM you do not have, pass a minimal one with `-DpomFile=<minimal.pom>`.
-  **Verified:** with SDK 1.18.0 / api 1.14.0 the `-Purcap` build compiles, passes 16 tests and produces `target/urgo-polyscope5-0.1.0.urcap`.
+  **Verified:** with SDK 1.18.0 and api 1.14.0 (shipped build; lowest API = widest PolyScope compatibility), 1.16.0 and 1.18.0 also compile and pass 16 tests; with api 1.14.0 the `-Purcap` build compiles, passes 16 tests and produces `target/urgo-polyscope5-0.1.0.urcap`.
 
 ## Status
 Panel and client: implemented and tested (incl. a live Swing run under xvfb against the Core).
