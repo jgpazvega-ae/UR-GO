@@ -19,6 +19,7 @@ Java 8 / Maven / OSGi. A **thin Swing client** that talks to the UR GO Core over
 ## Status
 Panel and client: implemented and tested (incl. a live Swing run under xvfb against the Core).
 URCap glue (`src/urcap`): compiles against the real URCap API (1.14.0), packages as `.urcap`, and **was installed and run on the official URSim e-series 5.26.3 container**: "UR GO" appears under Installation > URCaps, the panel renders (custom `TabView`; `JTabbedPane` was misaligned under the PolyScope 5 look-and-feel), shows live robot data from the Core, and the pendant on-screen keyboard opens from the Core URL button.
-Not verified: a physical robot; the keyboard `onOk` round trip through a real edit (only the dialog opening was checked); `generateScript()` is intentionally empty: UR GO never writes to robot programs.
+The keyboard round trip was checked too (text typed on the pendant keyboard and submitted lands in the chat input).
+Not verified: a physical robot; `generateScript()` is intentionally empty: UR GO never writes to robot programs.
 URSim install note: the `ursim_e-series` image copies `*.jar` from `/urcaps` (a `.urcap` is a jar - mount it renamed to `.jar`).
 Test on URSim before any robot.
