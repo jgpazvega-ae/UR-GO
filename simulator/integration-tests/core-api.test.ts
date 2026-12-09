@@ -77,6 +77,18 @@ test('protective stop question: no event -> model is told not to invent one; aft
   } finally { await s.close(); }
 });
 
+test('PDF documents can be imported through the API (base64), are cited, and bad PDFs are refused with a clear error', async () => {
+  const s = await stack(); try {
+    const pdf = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'knowledge', 'fixtures', 'ur-guide.pdf'));
+    const add = await fetch(s.base + '/api/knowledge', { method: 'POST', body: JSON.stringify({ source: 'ur-guide.pdf', pdfBase64: pdf.toString('base64') }) }); assert.equal(add.status, 201);
+    const hits = await (await fetch(s.base + '/api/knowledge/search', { method: 'POST', body: JSON.stringify({ query: 'which port does RTDE use' }) })).json() as any;
+    assert.equal(hits.hits[0].citation.source, 'ur-guide.pdf'); assert.match(hits.hits[0].text, /30004/);
+    const bad = await fetch(s.base + '/api/knowledge', { method: 'POST', body: JSON.stringify({ source: 'x.pdf', pdfBase64: Buffer.from('not a pdf at all').toString('base64') }) });
+    assert.equal(bad.status, 422); assert.match(((await bad.json()) as any).error, /Not a PDF/);
+    const none = await fetch(s.base + '/api/knowledge', { method: 'POST', body: JSON.stringify({ source: 'x' }) }); assert.equal(none.status, 400);
+  } finally { await s.close(); }
+});
+
 test('knowledge base answers carry source citations', async () => {
   const s = await stack(); try {
     const add = await fetch(s.base + '/api/knowledge', { method: 'POST', body: JSON.stringify({ source: 'ur-guide.md', text: '# Network\n\n## RTDE\nRTDE listens on port 30004 and streams robot state.' }) }); assert.equal(add.status, 201);

@@ -1,4 +1,5 @@
 import * as http from 'http';
+import { extractPdfText, PdfError } from '../knowledge/ingestion/pdf';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as crypto from 'crypto';
@@ -122,9 +123,16 @@ export function createHttpServer(core: UrGoCore): http.Server {
 
       if (m === 'GET' && p === '/api/knowledge') return json({ documents: core.kb.listDocuments() });
       if (m === 'POST' && p === '/api/knowledge') {
-        const b = (await readBody(req, bodyLimit)) as { source?: string; text?: string };
-        if (typeof b.source !== 'string' || !b.source.trim() || typeof b.text !== 'string' || !b.text.trim()) return json({ error: 'source and text are required' }, 400);
-        const d = await core.kb.addDocument(b.source.slice(0, 200), b.text); core.audit.write('api', 'knowledge.add', 'ok', { source: d.source, chunks: d.chunks }); return json(d, 201);
+        const b = (await readBody(req, Math.ceil(bodyLimit * 1.4))) as { source?: string; text?: string; pdfBase64?: string };
+        if (typeof b.source !== 'string' || !b.source.trim()) return json({ error: 'source is required' }, 400);
+        let text = b.text;
+        if (typeof b.pdfBase64 === 'string') {
+          const bin = Buffer.from(b.pdfBase64, 'base64');
+          if (bin.length > cfg.security.maxImportBytes) return json({ error: `PDF exceeds the ${cfg.security.maxImportBytes}-byte import limit` }, 413);
+          try { text = extractPdfText(bin); } catch (e) { if (e instanceof PdfError) return json({ error: e.message }, 422); throw e; }
+        }
+        if (typeof text !== 'string' || !text.trim()) return json({ error: 'text or pdfBase64 is required' }, 400);
+        const d = await core.kb.addDocument(b.source.slice(0, 200), text); core.audit.write('api', 'knowledge.add', 'ok', { source: d.source, chunks: d.chunks }); return json(d, 201);
       }
       if (m === 'DELETE' && p.startsWith('/api/knowledge/')) { const ok = core.kb.removeDocument(safeId(p.slice(15)) ?? ''); core.audit.write('api', 'knowledge.remove', ok ? 'ok' : 'denied'); return json({ ok }, ok ? 200 : 404); }
       if (m === 'POST' && p === '/api/knowledge/search') { const b = (await readBody(req, 8192)) as { query?: string; k?: number }; return json(await core.kb.search(String(b.query ?? ''), Math.min(10, Number(b.k) || 4))); }

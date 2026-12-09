@@ -2,7 +2,7 @@
 **Phase:** 1–6 first pass complete for the Core; URCap shells written but SDK-unverified.
 
 ## Build/test results (executed in this environment)
-- Core: `npm test` → 75 tests, 74 pass, 0 fail, 1 skipped (real-Ollama, opt-in). Real Ollama + qwen3:0.6b chat (EN/ES) verified earlier via `UR_GO_E2E_OLLAMA`.
+- Core: `npm test` → 81 tests, 80 pass, 0 fail, 1 skipped (real-Ollama, opt-in). Real Ollama + qwen3:0.6b chat (EN/ES) verified earlier via `UR_GO_E2E_OLLAMA`.
 - PS5: `mvn package` (no SDK) → 15 tests pass; Swing panel ran live under xvfb against the Core.
 - Browser UI screenshotted against mock robot.
 - Not run: `.urcap` build (`-Purcap`), `.urcapx` build, Docker image build (no Docker daemon, SDKs not downloadable), any real robot or URSim.
@@ -19,13 +19,14 @@
 | Program (URScript import) intelligence, context levels | Implemented and tested |
 | Installation review (JSON import) | Implemented and tested |
 | Optimizer + approval/export | Implemented and tested (advisory only) |
-| Knowledge base (RAG, citations) | Implemented and tested (txt/md; no PDF) |
+| Knowledge base (RAG, citations) | Implemented and tested (txt/md) |
+| PDF ingestion (text-based PDFs, no deps) | Implemented and tested (LibreOffice-generated PDF + synthetic cases; encrypted/scanned PDFs are refused with a clear error; no OCR) |
 | Web UI | Implemented and tested (manual screenshot + served-UI test) |
 | PS5 Swing panel/client | Implemented and tested |
 | PS5 URCap OSGi glue | Implemented, not tested (SDK blocked) |
 | PS5 pendant keyboard integration | Planned / unverified |
 | PSX manifest, contribution.json, web component, Dockerfile | Implemented, not tested (SDK/Docker blocked) |
-| Primary-interface error/warning parsing, `.urp`/`.urpx` parsing, PDF ingest, installation XML | Planned |
+| Primary-interface error/warning parsing, `.urp`/`.urpx` parsing, installation XML, OCR for scanned PDFs | Planned |
 | LLM tool-calling loop | Planned (intent routing instead) |
 | Real-robot / URSim validation, UR3e–UR30 matrix | Planned (no hardware) |
 
@@ -36,4 +37,4 @@ RTDE handshake reset no longer crashes the Core; safety facts are only reported 
 Mock-only robot validation; 0.6B model used for tests is weak; Core is unaudited; PSX service host names/manifest fields unverified.
 
 ## Next tasks
-Obtain both SDKs, validate URCaps on URSim/PolyScope X simulator; verify RTDE variable sets per model; PDF ingestion; active-error parsing; tool-calling with allowlisted read-only tools.
+Obtain both SDKs, validate URCaps on URSim/PolyScope X simulator; verify RTDE variable sets per model; active-error parsing; tool-calling with allowlisted read-only tools.
