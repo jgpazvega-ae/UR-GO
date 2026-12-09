@@ -23,10 +23,10 @@
 | PDF ingestion (text-based PDFs, no deps) | Implemented and tested (LibreOffice-generated PDF + synthetic cases; encrypted/scanned PDFs are refused with a clear error; no OCR) |
 | Web UI | Implemented and tested (manual screenshot + served-UI test) |
 | PS5 Swing panel/client | Implemented and tested |
-| PS5 URCap OSGi glue | Compiles against real URCap API 1.14.0 (SDK 1.18.0); `.urcap` built. Not installed/run on URSim |
+| PS5 URCap OSGi glue | Built as `.urcap`; installed and run on URSim e-series 5.26.3 (panel + live Core data + pendant keyboard). No physical robot |
 | PS5 pendant keyboard integration | Planned / unverified |
 | PSX `manifest.yaml` | Accepted by the official SDK validator (urcap-utils 2.4.2 / schema 19.15.19); our script `polyscopex/scripts/validate-manifest.py` additionally forbids write-capable services. Schema not committed (SDK license) |
-| PSX frontend (application node, worker, webpack config) | Written to the SDK contract; presenter checked in Chromium with a mocked API. **Not bundled / never loaded by PolyScope X** (private npm registry blocked by the sandbox network) |
+| PSX frontend (application node, worker, webpack config) | Bundled with webpack (SDK packages installed from the private registry). **Never loaded by PolyScope X** (no PolyScope X simulator available here) |
 | PSX Dockerfile, `.urcapx` assembly | Dockerfile never built (no Docker daemon); `.urcapx` format (gzip tar) verified with the official packager on placeholders; never installed on URSim/PolyScope X |
 | Primary-interface error/warning parsing (controller messages) | Implemented and tested vs mock only: read-only port 30011, Robot Message layouts from UR's Primary/Secondary Client Interface document (5.9/5.10), verbatim text in report/context/UI, zero bytes sent. **Assumption:** big-endian (not stated by UR; size-validated). Never run against a real controller. |
 | `.urp`/`.urpx` parsing, installation XML, OCR for scanned PDFs | Planned |

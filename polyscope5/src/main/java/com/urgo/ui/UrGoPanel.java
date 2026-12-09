@@ -52,8 +52,7 @@ public class UrGoPanel extends JPanel {
         top.add(header, BorderLayout.CENTER);
         add(top, BorderLayout.NORTH);
 
-        JTabbedPane tabs = new JTabbedPane();
-        tabs.setFont(BASE);
+        final TabView tabs = new TabView(BASE);
         tabs.addTab("Chat", chatTab());
         addView(tabs, "Robot status", "context", new Fmt() { public String f(Object j) { return Views.status(j); } });
         addView(tabs, "Live", "context", new Fmt() { public String f(Object j) { return Views.live(j); } });
@@ -62,9 +61,7 @@ public class UrGoPanel extends JPanel {
         addView(tabs, "Prot. stop", "protective-stop/report", new Fmt() { public String f(Object j) { return Views.protectiveStop(j); } });
         addView(tabs, "Optimization", "program/analysis", new Fmt() { public String f(Object j) { return Views.program(j); } });
         tabs.addTab("Settings", settingsTab());
-        tabs.addChangeListener(new javax.swing.event.ChangeListener() {
-            public void stateChanged(javax.swing.event.ChangeEvent e) { refreshCurrent((JTabbedPane) e.getSource()); }
-        });
+        tabs.setListener(new TabView.Listener() { public void selected(Component c) { refreshCurrent(c); } });
         add(tabs, BorderLayout.CENTER);
         append("UR GO: I am your local technical assistant. I am read-only: I do not control the robot or any safety function.\n\n");
     }
@@ -167,7 +164,7 @@ public class UrGoPanel extends JPanel {
     }
 
     // ---------------- report views ----------------
-    private void addView(JTabbedPane tabs, final String title, final String path, final Fmt fmt) {
+    private void addView(TabView tabs, final String title, final String path, final Fmt fmt) {
         JPanel p = new JPanel(new BorderLayout(6, 6));
         JTextArea a = area(MONO);
         views.put(title, a);
@@ -179,8 +176,7 @@ public class UrGoPanel extends JPanel {
         tabs.addTab(title, p);
     }
 
-    private void refreshCurrent(JTabbedPane tabs) {
-        Component c = tabs.getSelectedComponent();
+    private void refreshCurrent(Component c) {
         if (c instanceof JComponent) {
             Object[] l = (Object[]) ((JComponent) c).getClientProperty("load");
             if (l != null) load((String) l[0], (String) l[1], (Fmt) l[2]);

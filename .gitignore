@@ -13,3 +13,8 @@ manifest-spec-*.json
 *.urcapx
 *.urcap
 target/
+
+# Local build outputs (see docs / DEVELOPMENT_STATUS.md)
+release/
+polyscopex/frontend/package-lock.json
+polyscopex/frontend/.npmrc
