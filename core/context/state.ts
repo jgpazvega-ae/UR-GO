@@ -76,7 +76,7 @@ export function buildRobotContext(connector: RobotConnector, stores: ContextStor
     protectiveStop: fact('Protective stop active', safetyNum === undefined ? null : safetyNum === 3, 'verified_robot', 'derived from RTDE:safety_mode'),
     emergencyStop: fact('Emergency stop active', safetyNum === undefined ? null : safetyNum === 6 || safetyNum === 7, 'verified_robot', 'derived from RTDE:safety_mode'),
     remoteControl: dFact('Remote control enabled', dash?.remoteControl, 'is in remote control'),
-    activeErrorsAndWarnings: fact('Active errors / warnings', null, 'verified_robot', 'Primary interface', 'Not collected in this version (primary-interface log/message parsing is planned)'),
+    activeErrorsAndWarnings: fact('Active errors / warnings', null, 'verified_robot', 'Primary interface', 'Not summarised as a single value; see "Controller messages" (verbatim log from the read-only primary interface, when connected)'),
   };
 
   const motion: RobotContext['motion'] = {

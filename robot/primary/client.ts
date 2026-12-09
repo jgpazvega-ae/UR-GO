@@ -25,7 +25,8 @@ export class PrimaryClient extends EventEmitter {
         catch (e) { this.emit('error', e instanceof PrimaryProtocolError ? e : new Error(String(e))); this.close(); }
       });
       s.on('close', () => this.emit('close'));
-      s.on('error', (e) => this.emit('error', e));
+      // Before connect() settles the rejection above carries the error; afterwards only emit if someone listens (an unhandled 'error' event would crash the Core).
+      s.on('error', (e) => { if (this.listenerCount('error') > 0) this.emit('error', e); });
     });
   }
   close(): void { this.sock?.destroy(); this.sock = null; }

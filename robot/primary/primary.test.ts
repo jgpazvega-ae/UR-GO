@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PacketFramer, PrimaryProtocolError, parseRobotMessage, encode, MAX_PACKET_BYTES } from './protocol';
 import { validateConfig, DEFAULT_CONFIG } from '../../shared/configuration/config';
+import * as net from 'node:net';
+import { PrimaryClient } from './client';
 
 const parse = (buf: Buffer) => { const pk = new PacketFramer().push(buf); assert.equal(pk.length, 1); return parseRobotMessage(pk[0]); };
 
@@ -61,4 +63,12 @@ test('config: the primary port must be a read-only port (30001/2/3 accept URScri
   for (const p of [30001, 30002, 30003]) assert.match(c(p).join(' '), /accepts URScript/);
   assert.ok(c(70000).length > 0);
   assert.equal(DEFAULT_CONFIG.robot.primaryPort, 30011);
+});
+
+test('connection refused rejects connect() and never throws an unhandled error event', async () => {
+  const srv = net.createServer(); await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r));
+  const port = (srv.address() as net.AddressInfo).port; await new Promise<void>((r) => srv.close(() => r()));
+  const c = new PrimaryClient('127.0.0.1', port, 500);
+  await assert.rejects(c.connect());
+  await new Promise((r) => setTimeout(r, 50));
 });
