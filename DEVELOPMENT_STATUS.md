@@ -3,7 +3,7 @@
 
 ## Build/test results (executed in this environment)
 - Core: `npm test` → 90 tests, 89 pass, 0 fail, 1 skipped (real-Ollama, opt-in). Real Ollama + qwen3:0.6b chat (EN/ES) verified earlier via `UR_GO_E2E_OLLAMA`.
-- PS5: `mvn package` (no SDK) → 15 tests pass; Swing panel ran live under xvfb against the Core.
+- PS5: `mvn package` (no SDK) → 16 tests pass; Swing panel ran live under xvfb against the Core.
 - Browser UI screenshotted against mock robot.
 - Not run: `.urcap` build (`-Purcap`), `.urcapx` build, Docker image build (no Docker daemon, SDKs not downloadable), any real robot or URSim.
 
@@ -23,7 +23,7 @@
 | PDF ingestion (text-based PDFs, no deps) | Implemented and tested (LibreOffice-generated PDF + synthetic cases; encrypted/scanned PDFs are refused with a clear error; no OCR) |
 | Web UI | Implemented and tested (manual screenshot + served-UI test) |
 | PS5 Swing panel/client | Implemented and tested |
-| PS5 URCap OSGi glue | Implemented, not tested (SDK blocked) |
+| PS5 URCap OSGi glue | Compiles against real URCap API 1.14.0 (SDK 1.18.0); `.urcap` built. Not installed/run on URSim |
 | PS5 pendant keyboard integration | Planned / unverified |
 | PSX `manifest.yaml` | Accepted by the official SDK validator (urcap-utils 2.4.2 / schema 19.15.19); our script `polyscopex/scripts/validate-manifest.py` additionally forbids write-capable services. Schema not committed (SDK license) |
 | PSX frontend (application node, worker, webpack config) | Written to the SDK contract; presenter checked in Chromium with a mocked API. **Not bundled / never loaded by PolyScope X** (private npm registry blocked by the sandbox network) |

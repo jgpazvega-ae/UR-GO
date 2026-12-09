@@ -14,7 +14,7 @@ public final class UrGoDevLauncher {
         SwingUtilities.invokeLater(new Runnable() {
             public void run() {
                 UrGoPanel panel = new UrGoPanel(new UrGoClient(url, token), new TextEntry() {
-                    public void request(String title, String initial, Callback cb) {
+                    public void request(javax.swing.JComponent source, String title, String initial, Callback cb) {
                         String s = JOptionPane.showInputDialog(null, title, initial);
                         if (s != null) cb.onText(s);
                     }

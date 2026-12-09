@@ -6,5 +6,9 @@ package com.urgo.ui;
  */
 public interface TextEntry {
     interface Callback { void onText(String text); }
-    void request(String title, String initial, Callback cb);
+    /**
+     * @param source the Swing component that triggered the request. The URCap keyboard API can only be shown for a
+     *               JTextField, JLabel or JButton, so the implementation needs to know which component asked.
+     */
+    void request(javax.swing.JComponent source, String title, String initial, Callback cb);
 }

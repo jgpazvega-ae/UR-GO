@@ -9,13 +9,15 @@ Java 8 / Maven / OSGi. A **thin Swing client** that talks to the UR GO Core over
 - `src/urcap/java` - OSGi/URCap glue (`Activator`, installation node). **Compiled only with `-Purcap`.**
 
 ## Build
-- Default (no SDK): `mvn package` - builds the bundle and runs 15 unit tests. **Verified.**
-- `.urcap`: install the UR URCap SDK API jar (download needs a UR account) then
+- Default (no SDK): `mvn package` - builds the bundle and runs 16 unit tests. **Verified.**
+- `.urcap`: install the UR URCap SDK API jar (from the SDK zip published by Universal Robots; do not commit it) then
   `mvn install:install-file -Dfile=<SDK>/.../urcap-api-<ver>.jar -DgroupId=com.ur.urcap -DartifactId=api -Dversion=<ver> -Dpackaging=jar`
   and `mvn package -Purcap -Durcap.api.version=<ver>`.
+  If the jar's embedded POM needs a parent POM you do not have, pass a minimal one with `-DpomFile=<minimal.pom>`.
+  **Verified:** with SDK 1.18.0 / api 1.14.0 the `-Purcap` build compiles, passes 16 tests and produces `target/urgo-polyscope5-0.1.0.urcap`.
 
 ## Status
 Panel and client: implemented and tested (incl. a live Swing run under xvfb against the Core).
-URCap glue (`src/urcap`): **written from documentation, never compiled or run on a controller/URSim** (SDK unavailable here).
-The pendant on-screen keyboard API usage is unverified; until verified the panel uses `TextEntry` fallback. `generateScript()` is intentionally empty: UR GO never writes to robot programs.
+URCap glue (`src/urcap`): **compiles against the real URCap API (1.14.0) and is packaged as `.urcap`, but has never been installed or run on URSim/a controller**.
+Text entry uses the pendant `KeyboardTextInput` API through `TextEntry.request(source, ...)` (source must be a JButton/JLabel/JTextField); compile-checked only. `generateScript()` is intentionally empty: UR GO never writes to robot programs.
 Test on URSim before any robot.

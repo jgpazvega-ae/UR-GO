@@ -35,7 +35,30 @@ public class ViewsAndPanelTest {
         assertEquals("No protective stop recorded.", Views.protectiveStop(MiniJson.parse("{\"report\":null,\"message\":\"No protective stop recorded.\"}")));
     }
     @Test public void panelConstructsHeadlessWithoutTouchingTheNetwork() {
-        UrGoPanel p = new UrGoPanel(new UrGoClient("http://127.0.0.1:9", ""), (title, initial, cb) -> cb.onText("x"));
+        UrGoPanel p = new UrGoPanel(new UrGoClient("http://127.0.0.1:9", ""), (source, title, initial, cb) -> cb.onText("x"));
         assertNotNull(p); p.stopPolling();
+    }
+
+    private static void collect(java.awt.Component c, java.util.List<javax.swing.JButton> out) {
+        if (c instanceof javax.swing.JButton) out.add((javax.swing.JButton) c);
+        if (c instanceof java.awt.Container) for (java.awt.Component k : ((java.awt.Container) c).getComponents()) collect(k, out);
+    }
+
+    /** The URCap keyboard API only accepts JTextField, JLabel or JButton: every text request must name one of those as its source. */
+    @Test public void textRequestsNameAComponentTheUrcapKeyboardAcceptsAndDeliverTheText() {
+        final java.util.List<String> titles = new java.util.ArrayList<String>();
+        final java.util.List<javax.swing.JComponent> sources = new java.util.ArrayList<javax.swing.JComponent>();
+        UrGoPanel p = new UrGoPanel(new UrGoClient("http://127.0.0.1:9", ""), (source, title, initial, cb) -> { sources.add(source); titles.add(title); cb.onText("http://10.1.1.1:8765"); });
+        java.util.List<javax.swing.JButton> buttons = new java.util.ArrayList<javax.swing.JButton>(); collect(p, buttons);
+        int clicked = 0;
+        for (javax.swing.JButton b : buttons) {
+            String t = b.getText();
+            if (t.startsWith("Type") || t.startsWith("Core URL") || t.startsWith("Access token")) { b.doClick(); clicked++; }
+        }
+        p.stopPolling();
+        assertEquals("the type, URL and token buttons", 3, clicked);
+        assertEquals(3, sources.size());
+        for (javax.swing.JComponent c : sources) assertTrue("keyboard source must be JButton/JLabel/JTextField: " + c, c instanceof javax.swing.JButton || c instanceof javax.swing.JLabel || c instanceof javax.swing.JTextField);
+        assertTrue(titles.contains("Ask UR GO"));
     }
 }

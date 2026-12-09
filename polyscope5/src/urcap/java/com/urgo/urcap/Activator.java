@@ -6,8 +6,7 @@ import org.osgi.framework.BundleContext;
 
 /**
  * PolyScope 5 integration glue. Compiled ONLY with the official URCap SDK API on the classpath (-Purcap).
- * STATUS: written against the URCap API as documented in the SDK; NOT compiled or tested in the project's CI
- * environment because the SDK archive is distributed by Universal Robots behind a login (see DEVELOPMENT_STATUS.md).
+ * STATUS: compiles against URCap API 1.14.0 (SDK 1.18.0) and packages as .urcap; NOT yet installed or run on URSim/a controller.
  */
 public class Activator implements BundleActivator {
     @Override

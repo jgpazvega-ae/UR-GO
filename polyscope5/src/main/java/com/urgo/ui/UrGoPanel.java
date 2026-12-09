@@ -106,7 +106,7 @@ public class UrGoPanel extends JPanel {
         JButton type = btn("Type…");
         type.addActionListener(new java.awt.event.ActionListener() {
             public void actionPerformed(java.awt.event.ActionEvent e) {
-                textEntry.request("Ask UR GO", pending, new TextEntry.Callback() { public void onText(String t) { pending = t == null ? "" : t; inputPreview.setText(pending.isEmpty() ? " " : pending); } });
+                textEntry.request(type, "Ask UR GO", pending, new TextEntry.Callback() { public void onText(String t) { pending = t == null ? "" : t; inputPreview.setText(pending.isEmpty() ? " " : pending); } });
             }
         });
         inputPreview.setFont(BASE);
@@ -205,11 +205,11 @@ public class UrGoPanel extends JPanel {
         url.setPreferredSize(new Dimension(600, 52));
         url.addActionListener(new java.awt.event.ActionListener() {
             public void actionPerformed(java.awt.event.ActionEvent e) {
-                textEntry.request("UR GO Core URL (e.g. http://192.168.0.50:8765)", client.getBaseUrl(), new TextEntry.Callback() { public void onText(String t) { if (t != null) { client.setBaseUrl(t); if (urlListener != null) urlListener.onUrlChanged(client.getBaseUrl()); url.setText("Core URL: " + client.getBaseUrl()); } } });
+                textEntry.request(url, "UR GO Core URL (e.g. http://192.168.0.50:8765)", client.getBaseUrl(), new TextEntry.Callback() { public void onText(String t) { if (t != null) { client.setBaseUrl(t); if (urlListener != null) urlListener.onUrlChanged(client.getBaseUrl()); url.setText("Core URL: " + client.getBaseUrl()); } } });
             }
         });
         JButton token = btn("Access token…");
-        token.addActionListener(new java.awt.event.ActionListener() { public void actionPerformed(java.awt.event.ActionEvent e) { textEntry.request("UR GO access token (leave empty if none)", "", new TextEntry.Callback() { public void onText(String t) { client.setToken(t); } }); } });
+        token.addActionListener(new java.awt.event.ActionListener() { public void actionPerformed(java.awt.event.ActionEvent e) { textEntry.request(token, "UR GO access token (leave empty if none)", "", new TextEntry.Callback() { public void onText(String t) { client.setToken(t); } }); } });
         JButton test = btn("Test AI connection");
         test.addActionListener(new java.awt.event.ActionListener() {
             public void actionPerformed(java.awt.event.ActionEvent e) {

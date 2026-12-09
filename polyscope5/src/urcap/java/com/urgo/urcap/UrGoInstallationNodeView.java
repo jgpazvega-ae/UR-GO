@@ -8,7 +8,11 @@ import com.urgo.client.UrGoClient;
 import com.urgo.ui.TextEntry;
 import com.urgo.ui.UrGoPanel;
 
+import javax.swing.JButton;
+import javax.swing.JComponent;
+import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JTextField;
 import java.awt.BorderLayout;
 
 /** Hosts the UR GO Swing panel and routes text input through the pendant's on-screen keyboard (URCap API). */
@@ -25,13 +29,16 @@ public class UrGoInstallationNodeView implements SwingInstallationNodeView<UrGoI
         client = new UrGoClient(contribution.getCoreUrl(), "");
         panel = new UrGoPanel(client, new TextEntry() {
             @Override
-            public void request(String title, String initial, final Callback cb) {
+            public void request(JComponent source, String title, String initial, final Callback cb) {
                 KeyboardTextInput kb = api.getUserInterfaceAPI().getUserInteraction().getKeyboardInputFactory().createStringKeyboardInput();
                 kb.setInitialValue(initial == null ? "" : initial);
-                kb.show(jPanel, new KeyboardInputCallback<String>() {
+                KeyboardInputCallback<String> callback = new KeyboardInputCallback<String>() {
                     @Override public void onOk(String value) { cb.onText(value); }
-                    @Override public void onCancel() { }
-                });
+                };
+                // The URCap keyboard API is only defined for these three component types.
+                if (source instanceof JButton) kb.show((JButton) source, callback);
+                else if (source instanceof JLabel) kb.show((JLabel) source, callback);
+                else if (source instanceof JTextField) kb.show((JTextField) source, callback);
             }
         });
         panel.setUrlListener(new UrGoPanel.UrlListener() {
