@@ -1,0 +1,30 @@
+# UR GO - PolyScope X URCap manifest.
+# STATUS: written from the PolyScope X SDK v0.22 documentation structure; NOT validated against the official SDK
+# (SDK not downloadable from this build environment). Run `npm run build` / validation inside the SDK dev container
+# and correct field names if the SDK reports differences.
+vendorID: urgo
+urcapID: ur-go
+name: UR GO
+description: Local AI copilot (Qwen via Ollama) - read-only robot analysis
+vendor: UR GO
+version: 0.1.0
+apiVersion: 1
+backend:
+  containers:
+    - id: ur-go-core
+      image: ur-go-core:0.1.0
+      ingress:
+        - id: api
+          containerPort: 8765
+          protocol: http
+          proxyUrl: true
+      environment:
+        UR_GO_PLATFORM: polyscopex
+        # Robot API through the service gateway (verify path in your SDK version)
+        UR_GO_ROBOT_API_URL: http://servicegateway/universal-robots/robot-api
+        UR_GO_ROBOT_HOST: urcontrol-rtde  # RTDE service host name (verify in SDK docs)
+        UR_GO_HOST: 0.0.0.0               # Core listen address inside the container network (not published)
+      services:
+        - urcontrol-rtde
+frontend:
+  webArchive: frontend/web-archive

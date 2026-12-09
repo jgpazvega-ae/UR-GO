@@ -1,0 +1,7 @@
+node_modules/
+dist/
+target/
+*.log
+.ur-go-data/
+build-out/
+dist-package/

@@ -1,0 +1,50 @@
+{
+  "ai": {
+    "provider": "ollama",
+    "endpoint": "http://127.0.0.1:11434",
+    "model": "",
+    "preferredModels": [
+      "qwen3:14b",
+      "qwen3:8b",
+      "qwen3:4b",
+      "qwen3:1.7b",
+      "qwen3:0.6b"
+    ],
+    "codeModel": "",
+    "embeddingModel": "nomic-embed-text",
+    "think": false,
+    "temperature": 0.3,
+    "numCtx": 8192,
+    "requestTimeoutMs": 180000,
+    "connectTimeoutMs": 4000,
+    "maxRetries": 2
+  },
+  "robot": {
+    "platform": "polyscope5",
+    "robotApiUrl": "",
+    "host": "127.0.0.1",
+    "rtdePort": 30004,
+    "dashboardPort": 29999,
+    "rtdeFrequencyHz": 10,
+    "historySampleHz": 5,
+    "historySeconds": 60,
+    "dashboardPollMs": 3000,
+    "connectTimeoutMs": 3000,
+    "reconnectMinMs": 1000,
+    "reconnectMaxMs": 15000,
+    "declaredOrigin": "auto"
+  },
+  "server": {
+    "host": "127.0.0.1",
+    "port": 8765,
+    "authToken": "",
+    "corsOrigins": []
+  },
+  "security": {
+    "mode": "read-only",
+    "maxMessageChars": 8000,
+    "maxImportBytes": 2000000
+  },
+  "dataDir": ".ur-go-data",
+  "language": "auto"
+}

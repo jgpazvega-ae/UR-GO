@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>UR GO</title><link rel="stylesheet" href="style.css"></head>
+<body><div id="app">
+<header>
+  <div class="brand"><div class="logo">UR</div><div>UR GO<small id="tagline">Your robot. Your data. Your local AI.</small></div></div>
+  <div class="chips" id="chips"></div>
+</header>
+<main>
+  <nav id="nav"></nav>
+  <div id="views">
+    <section class="view" id="view-chat">
+      <div id="msgs"></div><div id="sugg"></div>
+      <div id="composer"><textarea id="input" rows="1" placeholder="Ask UR GO…"></textarea>
+        <button class="btn primary" id="send">Send</button><button class="btn danger" id="stop" style="display:none">Stop</button><button class="btn" id="clear">Clear</button></div>
+    </section>
+    <section class="view" id="view-status"></section>
+    <section class="view" id="view-live"></section>
+    <section class="view" id="view-program"></section>
+    <section class="view" id="view-install"></section>
+    <section class="view" id="view-pstop"></section>
+    <section class="view" id="view-optim"></section>
+    <section class="view" id="view-settings"></section>
+  </div>
+</main></div>
+<script src="app.js"></script></body></html>
