@@ -1,0 +1,10 @@
+{
+  "application": {
+    "nodes": {
+      "urgo-ur-go-app": {
+        "title": "UR GO",
+        "supportiveText": "Local AI copilot (read-only)"
+      }
+    }
+  }
+}

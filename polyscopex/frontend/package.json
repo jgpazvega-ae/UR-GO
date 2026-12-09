@@ -1,0 +1,21 @@
+{
+  "name": "ur-go-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "UR GO PolyScope X web archive (application node). Build needs the SDK's private registry; see ../README.md",
+  "scripts": {
+    "prebuild": "rimraf ./dist",
+    "build": "webpack"
+  },
+  "dependencies": { "threads": "1.7.0", "rxjs": "^7.3.0" },
+  "devDependencies": {
+    "@universal-robots/contribution-api": "22.36.359",
+    "@universal-robots/ui-models": "22.36.359",
+    "@universal-robots/utilities-units": "22.36.359",
+    "copy-webpack-plugin": "9.0.1",
+    "rimraf": "5.0.7",
+    "terser-webpack-plugin": "^5.2.4",
+    "webpack": "^5.88.2",
+    "webpack-cli": "4.8.0"
+  }
+}

@@ -25,8 +25,9 @@
 | PS5 Swing panel/client | Implemented and tested |
 | PS5 URCap OSGi glue | Implemented, not tested (SDK blocked) |
 | PS5 pendant keyboard integration | Planned / unverified |
-| PSX `manifest.yaml` (structure) | Validated against the official SDK 6.7.115 manifest schema (validator script in repo; schema not committed, SDK license) |
-| PSX `contribution.json`, web component, Dockerfile, `.urcapx` build | Not runnable / never built: the real frontend needs the SDK's Angular + contribution-api (private registry), and there is no Docker daemon. See polyscopex/README.md |
+| PSX `manifest.yaml` | Accepted by the official SDK validator (urcap-utils 2.4.2 / schema 19.15.19); our script `polyscopex/scripts/validate-manifest.py` additionally forbids write-capable services. Schema not committed (SDK license) |
+| PSX frontend (application node, worker, webpack config) | Written to the SDK contract; presenter checked in Chromium with a mocked API. **Not bundled / never loaded by PolyScope X** (private npm registry blocked by the sandbox network) |
+| PSX Dockerfile, `.urcapx` assembly | Dockerfile never built (no Docker daemon); `.urcapx` format (gzip tar) verified with the official packager on placeholders; never installed on URSim/PolyScope X |
 | Primary-interface error/warning parsing (controller messages) | Implemented and tested vs mock only: read-only port 30011, Robot Message layouts from UR's Primary/Secondary Client Interface document (5.9/5.10), verbatim text in report/context/UI, zero bytes sent. **Assumption:** big-endian (not stated by UR; size-validated). Never run against a real controller. |
 | `.urp`/`.urpx` parsing, installation XML, OCR for scanned PDFs | Planned |
 | LLM tool-calling loop | Planned (intent routing instead) |
@@ -39,4 +40,4 @@ RTDE handshake reset no longer crashes the Core; safety facts are only reported 
 Mock-only robot validation; 0.6B model used for tests is weak; Core is unaudited; PSX manifest structure is validated against the SDK schema but its values (Robot API path, primary host name) and the whole URCap runtime are unverified.
 
 ## Next tasks
-PolyScope X: obtain the SDK's private npm packages (Azure DevOps registry), build the Angular frontend + `.urcapx`, run on URSim; PolyScope 5 SDK still needed; verify RTDE variable sets per model; run the primary-interface reader against URSim/a real controller to confirm the byte-order assumption; tool-calling with allowlisted read-only tools.
+PolyScope X: build the frontend with the SDK's private npm packages on an unrestricted machine, build the image, package and run on URSim; PolyScope 5 SDK still needed; verify RTDE variable sets per model; run the primary-interface reader against URSim/a real controller to confirm the byte-order assumption; tool-calling with allowlisted read-only tools.

@@ -1,0 +1,14 @@
+{
+  "applicationNodes": [
+    {
+      "translationPath": "assets/i18n/",
+      "behaviorURI": "ur-go-app.worker.js",
+      "presenterURI": "main.js",
+      "componentTagName": "urgo-ur-go-app"
+    }
+  ],
+  "programNodes": [],
+  "smartSkills": [],
+  "sidebarItems": [],
+  "operatorScreens": []
+}
