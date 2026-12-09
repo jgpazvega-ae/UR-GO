@@ -2,6 +2,8 @@
 
 Local AI copilot for Universal Robots (PolyScope 5 and PolyScope X). Qwen via Ollama, no cloud AI, **read-only by default**.
 
+**Contributing / working in parallel:** [CLAUDE.md](CLAUDE.md), [docs/COLLABORATION.md](docs/COLLABORATION.md), latest note in [docs/handoff/](docs/handoff/).
+
 **Read first:** [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) (what is really implemented/tested) and [docs/security.md](docs/security.md).
 
 ## Quick start (Core + simulator, no robot needed)
