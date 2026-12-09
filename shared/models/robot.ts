@@ -50,7 +50,42 @@ export interface ConnectionStatus {
   host: string;
   rtde: { state: 'disconnected' | 'connecting' | 'connected' | 'error'; lastError?: string; protocol?: number; frequencyHz?: number; unsupportedVariables: string[]; controllerVersion?: string };
   dashboard: { state: 'disconnected' | 'connecting' | 'connected' | 'error'; lastError?: string };
+  /** Primary-interface message stream (read-only port). 'disabled' = not used on this platform / by configuration. */
+  primary?: { state: 'disabled' | 'disconnected' | 'connecting' | 'connected' | 'error'; lastError?: string; port?: number };
   origin: DataOrigin;
+}
+
+export type ControllerMessageKind = 'version' | 'text' | 'safety_mode' | 'error_code' | 'key' | 'runtime_exception' | 'popup' | 'other' | 'malformed';
+/** A message the CONTROLLER itself published on the primary interface (UR Primary/Secondary Client Interface, Robot Message packages). */
+export interface ControllerMessage {
+  id: string;
+  /** Wall-clock ms when UR GO received it. Use this for ordering/windows: the unit of the controller timestamp is not specified by UR. */
+  receivedAt: number;
+  /** Raw uint64 timestamp from the package (unit unspecified in UR's document). */
+  controllerTimestamp?: number;
+  source: number;
+  sourceName?: string;
+  robotMessageType: number;
+  kind: ControllerMessageKind;
+  /** Report level of error_code messages (UR 'Report Levels'). */
+  level?: 'info' | 'warning' | 'violation' | 'fault' | 'unknown';
+  code?: number;
+  argument?: number;
+  title?: string;
+  /** Text exactly as sent by the controller (control characters removed). UR GO never rewrites or explains it. */
+  text?: string;
+  safetyModeType?: number;
+  safetyModeName?: string;
+  reportDataType?: number;
+  reportData?: number;
+  scriptLine?: number;
+  scriptColumn?: number;
+  warning?: boolean;
+  error?: boolean;
+  blocking?: boolean;
+  version?: string;
+  /** Why a package could not be decoded (kind = 'malformed'). */
+  detail?: string;
 }
 
 export type ModelFamily = 'UR3e' | 'UR5e' | 'UR10e' | 'UR16e' | 'UR20' | 'UR30' | 'UR3' | 'UR5' | 'UR10' | 'unknown';

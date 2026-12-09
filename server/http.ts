@@ -74,6 +74,8 @@ export function createHttpServer(core: UrGoCore): http.Server {
         return json({ product: 'UR GO', version: CORE_VERSION, mode: 'read-only', ai: { reachable: ai.health.reachable, version: ai.health.version, model: ai.selectedModel, isQwen: ai.modelIsQwen, error: ai.health.error, warnings: ai.warnings }, robot: { connection: ctx.connection, model: ctx.robot.robotModel.value, robotMode: ctx.robot.robotMode.value, safetyMode: ctx.robot.safetyMode.value, programState: ctx.robot.programRuntimeState.value, protectiveStop: ctx.robot.protectiveStop.value, emergencyStop: ctx.robot.emergencyStop.value, dataOrigin: ctx.dataOrigin }, program: { level: ctx.program.level, label: ctx.program.levelLabel, name: ctx.program.loadedProgramName }, installationAvailable: ctx.installation.available });
       }
       if (m === 'GET' && p === '/api/context') return json(core.context());
+      // Messages published by the controller itself (read-only primary interface). Text is verbatim and untrusted: clients must render it as text.
+      if (m === 'GET' && p === '/api/robot/messages') return json({ stream: core.connector.status().primary ?? { state: 'disabled' }, messages: core.connector.messages().filter((x) => x.kind !== 'version') });
       if (m === 'GET' && p === '/api/live') return json({ context: core.context(), ...liveView(core, Math.min(600, Number(url.searchParams.get('seconds')) || 60)) });
       if (m === 'GET' && p === '/api/config') return json(core.cfg.redacted());
       if (m === 'PUT' && p === '/api/config') { const errs = core.applyConfig(await readBody(req, 65536), 'api'); return errs.length ? json({ errors: errs }, 400) : json(core.cfg.redacted()); }

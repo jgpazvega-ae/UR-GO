@@ -33,6 +33,10 @@ export interface UrGoConfig {
     host: string;
     rtdePort: number;
     dashboardPort: number;
+    /** Primary-interface READ-ONLY message port (e-Series: 30011). Never use 30001 here: that port also accepts URScript. 0 disables the message stream. */
+    primaryPort: number;
+    /** Host of the primary-interface read-only service. Empty = same as `host`. On PolyScope X each controller service has its own DNS name (read-only primary: `urcontrol-primary-read-only`). */
+    primaryHost: string;
     /** Desired RTDE output frequency (Hz). The controller supports up to 125 (CB3) / 500 (e-Series); keep low. */
     rtdeFrequencyHz: number;
     /** How often the monitoring engine stores a sample into the history ring buffer. */
@@ -85,6 +89,8 @@ export const DEFAULT_CONFIG: UrGoConfig = {
     host: '127.0.0.1',
     rtdePort: 30004,
     dashboardPort: 29999,
+    primaryPort: 30011,
+    primaryHost: '',
     rtdeFrequencyHz: 10,
     historySampleHz: 5,
     historySeconds: 60,
@@ -129,6 +135,8 @@ export function validateConfig(c: UrGoConfig): string[] {
   if (!['polyscope5', 'polyscopex'].includes(c.robot.platform)) errs.push('robot.platform must be polyscope5 or polyscopex');
   if (!/^[A-Za-z0-9_.:-]+$/.test(c.robot.host)) errs.push('robot.host contains invalid characters');
   for (const p of [c.robot.rtdePort, c.robot.dashboardPort, c.server.port]) if (!Number.isInteger(p) || p < 1 || p > 65535) errs.push('invalid port ' + p);
+  if (!Number.isInteger(c.robot.primaryPort) || c.robot.primaryPort < 0 || c.robot.primaryPort > 65535) errs.push('invalid port ' + c.robot.primaryPort);
+  if (c.robot.primaryPort === 30001 || c.robot.primaryPort === 30002 || c.robot.primaryPort === 30003) errs.push('primaryPort ' + c.robot.primaryPort + ' accepts URScript commands; UR GO is read-only and only supports the read-only port (30011/30012/30013) or 0 to disable');
   if (c.ai.temperature < 0 || c.ai.temperature > 2) errs.push('ai.temperature must be within 0..2');
   if (c.ai.numCtx < 512 || c.ai.numCtx > 262144) errs.push('ai.numCtx out of range');
   if (c.ai.model && !/^[A-Za-z0-9_.:/-]+$/.test(c.ai.model)) errs.push('ai.model has invalid characters');
@@ -197,6 +205,8 @@ export function loadConfigStore(file: string, env: NodeJS.ProcessEnv = process.e
   if (env.UR_GO_CORS_ORIGINS) set(['server', 'corsOrigins'], env.UR_GO_CORS_ORIGINS.split(',').map((x) => x.trim()).filter(Boolean));
   if (env.UR_GO_RTDE_PORT) set(['robot', 'rtdePort'], Number(env.UR_GO_RTDE_PORT));
   if (env.UR_GO_DASHBOARD_PORT) set(['robot', 'dashboardPort'], Number(env.UR_GO_DASHBOARD_PORT));
+  if (env.UR_GO_PRIMARY_HOST) set(['robot', 'primaryHost'], env.UR_GO_PRIMARY_HOST);
+  if (env.UR_GO_PRIMARY_PORT) set(['robot', 'primaryPort'], Number(env.UR_GO_PRIMARY_PORT));
   if (env.UR_GO_ROBOT_ORIGIN) set(['robot', 'declaredOrigin'], env.UR_GO_ROBOT_ORIGIN);
   if (env.UR_GO_PORT) set(['server', 'port'], Number(env.UR_GO_PORT));
   if (env.UR_GO_HOST) set(['server', 'host'], env.UR_GO_HOST);

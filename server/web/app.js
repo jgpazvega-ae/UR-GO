@@ -85,6 +85,8 @@ const render = {
   async status() {
     const v = $('#view-status'); const ctx = await getJson('context'); fill(v, h('h2', {}, T('status')), ...banners(ctx),
       h('div', { class: 'card' }, `Connection: RTDE ${ctx.connection.rtde.state}${ctx.connection.rtde.lastError ? ' (' + ctx.connection.rtde.lastError + ')' : ''} · Dashboard ${ctx.connection.dashboard.state}${ctx.connection.dashboard.lastError ? ' (' + ctx.connection.dashboard.lastError + ')' : ''} · host ${ctx.connection.host}`),
+      h('h3', {}, 'Controller messages'), h('div', { class: 'card' }, h('div', {}, 'Reported by the controller itself (' + ctx.controllerMessages.stream + '). Shown verbatim; UR GO does not interpret error codes.'),
+        ctx.controllerMessages.items.length ? h('ul', {}, ctx.controllerMessages.items.slice().reverse().map((m) => h('li', {}, `${new Date(m.at).toLocaleTimeString()} · ${m.source} · ${m.kind}${m.level ? ' ' + m.level : ''}${m.code !== undefined ? ' · code ' + m.code + (m.argument !== undefined ? '/' + m.argument : '') : ''}${m.safetyMode ? ' → ' + m.safetyMode : ''}${m.title ? ' · ' + m.title : ''}${m.text ? ': ' + m.text : ''}`))) : h('div', {}, 'No messages received.')),
       h('h3', {}, 'Robot'), factList(ctx.robot), h('h3', {}, 'Application'), factList(ctx.application),
       h('h3', {}, 'Program context'), h('div', { class: 'card' }, h('b', {}, ctx.program.levelLabel), h('div', {}, ctx.program.caveat)),
       h('h3', {}, 'Missing information'), h('div', { class: 'card' }, h('ul', {}, ctx.missing.map((m) => h('li', {}, m)))));

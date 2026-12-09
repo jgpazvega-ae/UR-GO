@@ -31,6 +31,8 @@ export interface RobotContext {
     caveat: string;
   };
   installation: { available: boolean; info: InstallationInfo | null; note: string };
+  /** Messages published by the controller itself on the read-only primary interface (most recent last). */
+  controllerMessages: { stream: string; items: Array<{ at: string; source: string; kind: string; level?: string; code?: number; argument?: number; title?: string; text?: string; safetyMode?: string; scriptLine?: number }> };
   system: { unsupportedRtdeVariables: string[]; unsupportedDashboardQueries: string[]; recentEvents: Array<{ id: string; type: string; at: string; summary: string }> };
   /** Everything the assistant must treat as unknown. */
   missing: string[];
@@ -118,6 +120,10 @@ export function buildRobotContext(connector: RobotConnector, stores: ContextStor
 
   const events = monitor.getEvents().slice(-8).map((e) => ({ id: e.id, type: e.type, at: new Date(e.detectedAt).toISOString(), summary: e.summary }));
 
+  const pstate = st.primary?.state ?? 'disabled';
+  const cmsgs = connector.messages().filter((m) => m.kind !== 'version').slice(-10).map((m) => ({ at: new Date(m.receivedAt).toISOString(), source: m.sourceName ?? String(m.source), kind: m.kind, level: m.level, code: m.code, argument: m.argument, title: m.title, text: (m.text ?? m.detail)?.slice(0, 300), safetyMode: m.safetyModeName, scriptLine: m.scriptLine }));
+  const controllerMessages = { stream: pstate === 'connected' ? 'connected (read-only primary interface)' : pstate === 'disabled' ? 'not used (disabled or unsupported on this platform)' : `not connected (${pstate}${st.primary?.lastError ? ': ' + st.primary.lastError : ''})`, items: cmsgs };
+
   const ctx: RobotContext = {
     generatedAt: new Date().toISOString(),
     dataOrigin: st.origin,
@@ -125,11 +131,13 @@ export function buildRobotContext(connector: RobotConnector, stores: ContextStor
     connection: st,
     robot, motion, application, program: prog,
     installation: { available: !!stores.installation, info: stores.installation?.info ?? null, note: stores.installation ? 'Installation data was provided by the user via import (not read from the controller).' : 'No installation data available. The installation file is not exposed through RTDE/Dashboard.' },
+    controllerMessages,
     system: { unsupportedRtdeVariables: st.rtde.unsupportedVariables, unsupportedDashboardQueries: dash?.unsupported ?? [], recentEvents: events },
     missing: [],
   };
   const miss = new Set<string>();
   for (const group of [ctx.robot, ctx.motion, ctx.application]) for (const f of Object.values(group)) if (f.provenance === 'unavailable' || f.value === null) miss.add(`${f.label}${f.note ? ' - ' + f.note : ''}`);
+  if (pstate !== 'connected') miss.add('Controller error/warning messages (primary interface ' + (pstate === 'disabled' ? 'not used' : 'not connected') + ')');
   if (!ctx.installation.available) miss.add('Installation information (TCP, payload set, features, safety configuration)');
   if (level !== 'full') miss.add(`Program content (${prog.levelLabel})`);
   miss.add('Safety configuration parameters (limits, planes) - not exposed through read-only interfaces; UR GO never reads or changes them');

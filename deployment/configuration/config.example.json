@@ -25,6 +25,8 @@
     "host": "127.0.0.1",
     "rtdePort": 30004,
     "dashboardPort": 29999,
+    "primaryPort": 30011,
+    "primaryHost": "",
     "rtdeFrequencyHz": 10,
     "historySampleHz": 5,
     "historySeconds": 60,

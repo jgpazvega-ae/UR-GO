@@ -10,6 +10,8 @@ import { ConfigStore, DEFAULT_CONFIG } from '../../shared/configuration/config';
 import { UrGoCore } from '../../core/conversation/core';
 import { createHttpServer } from '../../server/http';
 import { DASHBOARD_READ_ONLY_COMMANDS } from '../../robot/dashboard/client';
+import { encode } from '../../robot/primary/protocol';
+import { UrRobotConnector } from '../../robot/communication/connector';
 
 // The API requires Content-Type: application/json on POST/PUT (CSRF defence); real clients send it, so default it here like they do.
 const realFetch = globalThis.fetch;
@@ -24,7 +26,7 @@ async function stack(opts: { robot?: boolean; token?: string; ollama?: Construct
   const mo = new MockOllama({ models: ['qwen3:8b'], reply: () => 'ANSWER', ...opts.ollama }); await mo.start();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'urgo-core-'));
   const cfg = structuredClone(DEFAULT_CONFIG); cfg.dataDir = dir; cfg.ai.endpoint = mo.url; cfg.ai.requestTimeoutMs = 3000; cfg.ai.maxRetries = 0;
-  cfg.robot = { ...cfg.robot, rtdePort: opts.robot === false ? 9 : mock.rtdePort, dashboardPort: opts.robot === false ? 9 : mock.dashboardPort, rtdeFrequencyHz: 25, dashboardPollMs: 150, connectTimeoutMs: 300, reconnectMinMs: 100, reconnectMaxMs: 300 }; cfg.server.authToken = opts.token ?? '';
+  cfg.robot = { ...cfg.robot, rtdePort: opts.robot === false ? 9 : mock.rtdePort, dashboardPort: opts.robot === false ? 9 : mock.dashboardPort, primaryPort: opts.robot === false ? 0 : mock.primaryPort, rtdeFrequencyHz: 25, dashboardPollMs: 150, connectTimeoutMs: 300, reconnectMinMs: 100, reconnectMaxMs: 300 }; cfg.server.authToken = opts.token ?? '';
   const core = new UrGoCore({ config: new ConfigStore(path.join(dir, 'config.json'), cfg) }); core.start();
   const srv = createHttpServer(core); await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r)); const base = `http://127.0.0.1:${(srv.address() as any).port}`;
   if (opts.robot !== false) await until(() => core.connector.status().rtde.state === 'connected' && core.connector.dashboard() !== null && core.connector.latest() !== null);
@@ -147,4 +149,44 @@ test('proposal flow over HTTP: needs imported program, human phrase to approve, 
 
 test('the UI is served and references only relative API paths', async () => {
   const s = await stack(); try { const html = await (await fetch(s.base + '/')).text(); assert.match(html, /UR GO/); const js = await (await fetch(s.base + '/app.js')).text(); assert.doesNotMatch(js, /fetch\('\/api/); assert.match(js, /'api\/'/); } finally { await s.close(); }
+});
+
+test('controller messages: read-only primary stream feeds API, context, model prompt, events and the protective-stop report; UR GO sends zero bytes', async () => {
+  const s = await stack(); try {
+    await until(() => s.core.connector.status().primary?.state === 'connected');
+    s.mock.sendPrimary(encode.errorCode(-4, 7, 0, 2, 'SIMULATED warning <img src=x onerror=alert(1)> text'));
+    await until(() => s.core.connector.messages().some((m) => m.kind === 'error_code'));
+    const api = await (await fetch(s.base + '/api/robot/messages')).json() as any;
+    assert.equal(api.stream.state, 'connected'); assert.ok(api.messages.every((m: any) => m.kind !== 'version'), 'the one-off version package is not listed as an event');
+    assert.match(api.messages.find((m: any) => m.kind === 'error_code').text, /<img src=x onerror=alert\(1\)> text/, 'verbatim: the server never rewrites controller text (the UI renders it as text)');
+    assert.ok(s.core.events().some((e) => e.type === 'controller_message' && /warning/.test(e.summary)), 'a controller warning becomes a monitored event');
+    assert.equal(s.core.context().controllerMessages.items.at(-1)!.level, 'warning');
+    await chat(s.base, 'Analyze my robot.'); const sp = systemPrompt(s.mo); assert.match(sp, /"controllerMessages"/); assert.match(sp, /SIMULATED warning/); assert.match(sp, /Never invent or rephrase an error code/);
+
+    await sleep(1200); s.mock.triggerProtectiveStop(300);
+    await until(() => s.core.events().some((e) => e.type === 'protective_stop')); await sleep(400);
+    const ev = s.core.events().filter((e) => e.type === 'protective_stop').pop()!;
+    assert.ok(ev.messages.some((m) => m.kind === 'safety_mode' && m.safetyModeName === 'PROTECTIVE_STOP'), 'safety-mode message attached to the stop');
+    assert.ok(ev.messages.some((m) => m.kind === 'key' && /SIMULATED \(UR GO mock\)/.test(m.text ?? '')), 'key message attached to the stop');
+    const rep = await (await fetch(s.base + '/api/protective-stop/report')).json() as any;
+    assert.ok(rep.report.controllerMessages.length >= 2); assert.match(rep.text, /CONTROLLER MESSAGES \(verbatim from the robot/); assert.match(rep.text, /Protective Stop/);
+    assert.ok(rep.report.confirmedFacts.some((f: string) => /controller published \d+ message/.test(f)));
+    assert.equal(s.mock.primaryBytesReceived, 0, 'UR GO must never transmit anything on the primary interface');
+  } finally { await s.close(); }
+});
+
+test('a corrupt primary stream is reported explicitly, drops only that connection, and recovers; RTDE keeps working', async () => {
+  const s = await stack(); try {
+    await until(() => s.core.connector.status().primary?.state === 'connected');
+    s.mock.sendPrimary(Buffer.from('7fffffff14000000', 'hex'));
+    await until(() => s.core.connector.status().primary?.state === 'error'); assert.match(s.core.connector.status().primary!.lastError!, /Implausible primary-interface package size/);
+    assert.equal(s.core.connector.status().rtde.state, 'connected');
+    await until(() => s.core.connector.status().primary?.state === 'connected', 10000);
+    assert.equal(s.mock.primaryBytesReceived, 0);
+  } finally { await s.close(); }
+});
+
+test('primary stream is used on both platforms, disabled with port 0 (never touches the network then)', () => {
+  const mk = (platform: 'polyscope5' | 'polyscopex', port: number) => { const c = structuredClone(DEFAULT_CONFIG); c.robot.platform = platform; c.robot.primaryPort = port; return new UrRobotConnector(() => c).status().primary; };
+  assert.equal(mk('polyscopex', 30011)!.state, 'disconnected'); assert.deepEqual(mk('polyscope5', 0), { state: 'disabled' }); assert.equal(mk('polyscope5', 30011)!.state, 'disconnected');
 });

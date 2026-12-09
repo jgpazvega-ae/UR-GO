@@ -10,7 +10,7 @@ import { analyzeProtectiveStop } from '../../core/diagnostics/protective-stop';
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function until(f: () => boolean, ms = 6000) { const t = Date.now(); while (!f()) { if (Date.now() - t > ms) throw new Error('timeout waiting for condition'); await sleep(25); } }
 function cfgFor(m: MockController, over: Partial<UrGoConfig['robot']> = {}): UrGoConfig {
-  const c = structuredClone(DEFAULT_CONFIG); c.robot = { ...c.robot, host: '127.0.0.1', rtdePort: m.rtdePort, dashboardPort: m.dashboardPort, rtdeFrequencyHz: 25, historySampleHz: 10, dashboardPollMs: 150, reconnectMinMs: 100, reconnectMaxMs: 400, connectTimeoutMs: 800, ...over }; return c;
+  const c = structuredClone(DEFAULT_CONFIG); c.robot = { ...c.robot, host: '127.0.0.1', rtdePort: m.rtdePort, dashboardPort: m.dashboardPort, primaryPort: m.primaryPort, rtdeFrequencyHz: 25, historySampleHz: 10, dashboardPollMs: 150, reconnectMinMs: 100, reconnectMaxMs: 400, connectTimeoutMs: 800, ...over }; return c;
 }
 
 test('connector reads RTDE + Dashboard from the SIMULATED controller and labels origin', async () => {
@@ -63,7 +63,7 @@ test('connector reconnects automatically after a network drop', async () => {
 
 test('connection failure to an unreachable controller yields a clear error state, no crash', async () => {
   const m = new MockController({ rtdePort: 0, dashboardPort: 0 }); await m.start(); const rp = m.rtdePort, dp = m.dashboardPort; await m.stop();
-  const cfg = structuredClone(DEFAULT_CONFIG); cfg.robot = { ...cfg.robot, rtdePort: rp, dashboardPort: dp, connectTimeoutMs: 300, reconnectMinMs: 100, reconnectMaxMs: 200 };
+  const cfg = structuredClone(DEFAULT_CONFIG); cfg.robot = { ...cfg.robot, rtdePort: rp, dashboardPort: dp, primaryPort: 0, connectTimeoutMs: 300, reconnectMinMs: 100, reconnectMaxMs: 200 };
   const c = new UrRobotConnector(() => cfg); c.start();
   try { await until(() => c.status().rtde.state === 'error' && c.status().dashboard.state === 'error'); assert.match(c.status().rtde.lastError!, /RTDE connect/);
     const ctx = buildRobotContext(c, new ContextStores(), new MonitoringEngine(c, () => cfg));

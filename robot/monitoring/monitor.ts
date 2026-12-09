@@ -1,9 +1,9 @@
 import { EventEmitter } from 'events';
 import { RobotConnector } from '../../shared/interfaces/robot';
-import { RtdeSample, ROBOT_MODE, SAFETY_MODE, RUNTIME_STATE, SAFETY_MODE_PROTECTIVE_STOP, SAFETY_MODES_EMERGENCY, DashboardInfo } from '../../shared/models/robot';
+import { ControllerMessage, RtdeSample, ROBOT_MODE, SAFETY_MODE, RUNTIME_STATE, SAFETY_MODE_PROTECTIVE_STOP, SAFETY_MODES_EMERGENCY, DashboardInfo } from '../../shared/models/robot';
 import { UrGoConfig } from '../../shared/configuration/config';
 
-export type RobotEventType = 'protective_stop' | 'emergency_stop' | 'safety_mode_change' | 'robot_mode_change' | 'program_state_change' | 'connection_lost' | 'connection_restored';
+export type RobotEventType = 'protective_stop' | 'emergency_stop' | 'safety_mode_change' | 'robot_mode_change' | 'program_state_change' | 'connection_lost' | 'connection_restored' | 'controller_message';
 export interface RobotEvent {
   id: string;
   type: RobotEventType;
@@ -15,6 +15,8 @@ export interface RobotEvent {
   from?: string; to?: string;
   /** Copy of the monitoring history window leading up to the event (oldest first). */
   evidence: RtdeSample[];
+  /** Messages the controller itself published (primary interface) shortly before/after the event. Verbatim controller text, never interpreted by UR GO. */
+  messages: ControllerMessage[];
   /** Samples captured shortly AFTER the event (filled asynchronously for protective/emergency stops). */
   after: RtdeSample[];
   dashboard: DashboardInfo | null;
@@ -36,11 +38,13 @@ export class MonitoringEngine extends EventEmitter {
   private seq = 0;
   private unsub: Array<() => void> = [];
   private collecting: Array<{ ev: RobotEvent; until: number }> = [];
+  private collectingMsgs: Array<{ ev: RobotEvent; until: number }> = [];
   private maxEvents = 200;
 
   constructor(private connector: RobotConnector, private getCfg: () => UrGoConfig, private now: () => number = Date.now) { super(); }
 
   start() {
+    this.unsub.push(this.connector.onMessage((m) => this.onMessage(m)));
     this.unsub.push(this.connector.onSample((s) => this.onSample(s)));
     this.unsub.push(this.connector.onStatus((st) => {
       const connected = st.rtde.state === 'connected';
@@ -60,6 +64,20 @@ export class MonitoringEngine extends EventEmitter {
   getEvents(): RobotEvent[] { return this.events.slice(); }
   getEvent(id: string): RobotEvent | undefined { return this.events.find((e) => e.id === id); }
   lastEventOfType(t: RobotEventType): RobotEvent | undefined { for (let i = this.events.length - 1; i >= 0; i--) if (this.events[i].type === t) return this.events[i]; return undefined; }
+
+  /** Seconds of controller messages kept with an event (before) and collected after a stop. */
+  private static readonly MSG_BEFORE_MS = 15000;
+  private static readonly MSG_AFTER_MS = 3000;
+
+  private onMessage(m: ControllerMessage) {
+    for (const c of this.collectingMsgs) if (m.receivedAt <= c.until) c.ev.messages.push(m);
+    this.collectingMsgs = this.collectingMsgs.filter((c) => m.receivedAt <= c.until);
+    const text = (m.text ?? m.title ?? '').slice(0, 200);
+    const where = m.sourceName ? ` [${m.sourceName}]` : '';
+    if (m.kind === 'runtime_exception') this.record('controller_message', `Controller reported a script runtime exception${m.scriptLine !== undefined ? ` (line ${m.scriptLine})` : ''}: ${text}`, undefined, undefined, undefined, m);
+    else if (m.kind === 'error_code' && (m.level === 'warning' || m.level === 'violation' || m.level === 'fault')) this.record('controller_message', `Controller reported ${m.level}${where}: ${text}`, undefined, undefined, undefined, m);
+    else if (m.kind === 'popup' && (m.error || m.warning)) this.record('controller_message', `Controller popup ${m.error ? 'error' : 'warning'}: ${(m.title ? m.title + ' - ' : '') + text}`, undefined, undefined, undefined, m);
+  }
 
   private onSample(s: RtdeSample) {
     const cfg = this.getCfg().robot;
@@ -92,17 +110,18 @@ export class MonitoringEngine extends EventEmitter {
     if (runtime !== undefined) this.prev.runtime = runtime;
   }
 
-  private record(type: RobotEventType, summary: string, from?: string, to?: string, s?: RtdeSample) {
+  private record(type: RobotEventType, summary: string, from?: string, to?: string, s?: RtdeSample, trigger?: ControllerMessage) {
     const dash = this.connector.dashboard();
     const ev: RobotEvent = {
       id: `evt-${this.now().toString(36)}-${(++this.seq).toString(36)}`, type, detectedAt: this.now(), controllerTime: s?.timestamp, summary, from, to,
-      evidence: this.buffer.slice(), after: [], dashboard: dash ? structuredClone(dash) : null, programName: dash?.loadedProgramName,
+      evidence: this.buffer.slice(), after: [], messages: this.connector.messages(this.now() - MonitoringEngine.MSG_BEFORE_MS).filter((m) => m.kind !== 'version'), dashboard: dash ? structuredClone(dash) : null, programName: dash?.loadedProgramName,
       origin: this.connector.status().origin,
     };
     // Include the triggering sample itself if it is not stored yet.
     if (s && (!ev.evidence.length || ev.evidence[ev.evidence.length - 1] !== s)) ev.evidence.push(s);
     this.events.push(ev); if (this.events.length > this.maxEvents) this.events.shift();
-    if (type === 'protective_stop' || type === 'emergency_stop') this.collecting.push({ ev, until: this.now() + 2000 });
+    if (trigger && !ev.messages.some((m) => m.id === trigger.id)) ev.messages.push(trigger);
+    if (type === 'protective_stop' || type === 'emergency_stop') { this.collecting.push({ ev, until: this.now() + 2000 }); this.collectingMsgs.push({ ev, until: this.now() + MonitoringEngine.MSG_AFTER_MS }); }
     this.emit('event', ev);
   }
 }

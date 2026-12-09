@@ -47,7 +47,7 @@ test('env overrides (token, host) are runtime-only and never written to config.j
 
 test('safety facts are not reported from a cached sample when RTDE is disconnected', () => {
   const sample = { receivedAt: Date.now(), values: { safety_mode: 3, robot_mode: 7, runtime_state: 2 } };
-  const conn: any = { status: () => ({ rtde: { state: 'error' }, dashboard: { state: 'error' }, origin: 'real' }), dashboard: () => null, latest: () => sample, events: () => [] };
+  const conn: any = { status: () => ({ rtde: { state: 'error' }, dashboard: { state: 'error' }, origin: 'real' }), dashboard: () => null, latest: () => sample, events: () => [], messages: () => [] };
   const mon: any = { getEvents: () => [] };
   const ctx = buildRobotContext(conn, new ContextStores(), mon);
   assert.equal(ctx.robot.protectiveStop.value, null); assert.equal(ctx.robot.emergencyStop.value, null); assert.equal(ctx.robot.safetyMode.value, null);
@@ -57,7 +57,7 @@ test('HTTP: JSON bodies are required, foreign Origin and rebinding Host are refu
   const { createHttpServer } = await import('../server/http');
   const { UrGoCore } = await import('./conversation/core');
   const { ConfigStore, DEFAULT_CONFIG } = await import('../shared/configuration/config');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'urgo-')); const c0 = structuredClone(DEFAULT_CONFIG); c0.dataDir = dir; c0.robot = { ...c0.robot, rtdePort: 9, dashboardPort: 9, connectTimeoutMs: 200 };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'urgo-')); const c0 = structuredClone(DEFAULT_CONFIG); c0.dataDir = dir; c0.robot = { ...c0.robot, rtdePort: 9, dashboardPort: 9, primaryPort: 0, connectTimeoutMs: 200 };
   const core = new UrGoCore({ config: new ConfigStore(path.join(dir, 'c.json'), c0) }); core.start(); const srv = createHttpServer(core); await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r)); const port = (srv.address() as net.AddressInfo).port;
   const req = (headers: Record<string, string>, body?: string) => new Promise<number>((res, rej) => { const r = http.request({ host: '127.0.0.1', port, path: '/api/program/import', method: 'POST', headers }, (m) => { m.resume(); res(m.statusCode!); }); r.on('error', rej); if (body) r.write(body); r.end(); });
   try {

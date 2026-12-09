@@ -6,6 +6,7 @@ import { median, norm, max, r2 } from './stats';
 
 export type Confidence = 'low' | 'moderate';
 export interface PotentialCause { rank: number; title: string; basis: 'measured' | 'configuration' | 'history' | 'program'; evidence: string[] }
+export interface ControllerMessageView { at: string; offsetSeconds: number; source: string; kind: string; level?: string; code?: number; argument?: number; title?: string; text?: string; safetyMode?: string; scriptLine?: number }
 export interface ProtectiveStopReport {
   eventId: string;
   detectedAt: string;
@@ -17,6 +18,8 @@ export interface ProtectiveStopReport {
   /** Ideas that cannot be supported or excluded from the available data. */
   unverifiedHypotheses: Array<{ title: string; howToCheck: string }>;
   confidence: { level: Confidence; rationale: string };
+  /** Messages the controller itself published around the stop (primary interface), verbatim. UR GO does not interpret codes. Empty = none captured. */
+  controllerMessages: ControllerMessageView[];
   recommendedActions: string[];
   historicalComparison: string[];
   candidateMovementsToReview: Array<{ line: number; text: string; reason: string }>;
@@ -44,7 +47,7 @@ export function analyzeProtectiveStop(inp: DiagInput): ProtectiveStopReport {
   const facts: string[] = [];
   const missing: string[] = [];
   const limits: string[] = [
-    'UR GO does not receive the controller\'s protective stop reason code or log text in this version (primary-interface/log parsing is planned), so the cause is inferred from telemetry only.',
+    'Cause analysis is inferred from telemetry only; controller messages (when present) are quoted verbatim and are not interpreted by UR GO.',
     'Telemetry is down-sampled; very short transients before the stop may not be visible.',
   ];
 
@@ -56,6 +59,10 @@ export function analyzeProtectiveStop(inp: DiagInput): ProtectiveStopReport {
   const last = pre.length ? pre[pre.length - 1] : null;
   if (last && typeof last.values.robot_mode === 'number') facts.push(`Robot mode at detection: ${ROBOT_MODE[last.values.robot_mode as number] ?? last.values.robot_mode}.`);
 
+  const cm = (event.messages ?? []).filter((m) => m.kind !== 'version').sort((a, b) => a.receivedAt - b.receivedAt).slice(-12);
+  const controllerMessages: ControllerMessageView[] = cm.map((m) => ({ at: new Date(m.receivedAt).toISOString(), offsetSeconds: r2((m.receivedAt - event.detectedAt) / 1000), source: m.sourceName ?? String(m.source), kind: m.kind, level: m.level, code: m.code, argument: m.argument, title: m.title, text: m.text ?? m.detail, safetyMode: m.safetyModeName, scriptLine: m.scriptLine }));
+  if (controllerMessages.length) facts.push(`The controller published ${controllerMessages.length} message(s) around this event (quoted verbatim in CONTROLLER MESSAGES).`);
+  else limits.push('No controller messages were captured around this event (primary interface unavailable or disabled, or the controller published none). The reason shown on the teach pendant is the authoritative source.');
   const windowSeconds = pre.length > 1 ? r2((pre[pre.length - 1].receivedAt - pre[0].receivedAt) / 1000) : 0;
   if (pre.length < 5) limits.push('Very little pre-event history was available (monitoring had just started or the sample rate is low).');
 
@@ -170,7 +177,7 @@ export function analyzeProtectiveStop(inp: DiagInput): ProtectiveStopReport {
 
   return {
     eventId: event.id, detectedAt: new Date(event.detectedAt).toISOString(), origin: event.origin,
-    confirmedFacts: facts, potentialCauses: ranked, unverifiedHypotheses: hyp, confidence: { level, rationale }, recommendedActions: actions,
+    confirmedFacts: facts, potentialCauses: ranked, unverifiedHypotheses: hyp, confidence: { level, rationale }, controllerMessages, recommendedActions: actions,
     historicalComparison: hist, candidateMovementsToReview: review,
     dataQuality: { preEventSamples: pre.length, postEventSamples: post.length, windowSeconds, missingVariables: missing }, limitations: limits, safetyNotice: SAFETY_NOTICE,
   };
@@ -180,6 +187,10 @@ export function reportToText(r: ProtectiveStopReport): string {
   const L: string[] = [];
   L.push('PROTECTIVE STOP DETECTED' + (r.origin === 'simulated' ? '  [SIMULATED DATA]' : ''));
   L.push(`Event ${r.eventId} at ${r.detectedAt}`, '', 'CONFIRMED FACTS (recorded):', ...r.confirmedFacts.map((f) => ' - ' + f));
+  if (r.controllerMessages.length) {
+    L.push('', 'CONTROLLER MESSAGES (verbatim from the robot via the primary interface; UR GO does not interpret codes):');
+    for (const m of r.controllerMessages) L.push(` - [${m.offsetSeconds >= 0 ? '+' : ''}${m.offsetSeconds}s] ${m.source} ${m.kind}${m.level ? ' ' + m.level : ''}${m.code !== undefined ? ` code ${m.code}${m.argument !== undefined ? '/' + m.argument : ''}` : ''}${m.safetyMode ? ' -> ' + m.safetyMode : ''}${m.scriptLine !== undefined ? ' line ' + m.scriptLine : ''}${m.title ? ' "' + m.title + '"' : ''}${m.text ? ': ' + m.text : ''}`);
+  }
   L.push('', 'POTENTIAL CAUSES (supported by data, not proven):');
   if (!r.potentialCauses.length) L.push(' - none supported by the available data');
   r.potentialCauses.forEach((c) => { L.push(` ${c.rank}. ${c.title}  [${c.basis}]`); c.evidence.forEach((e) => L.push('      evidence: ' + e)); });

@@ -10,7 +10,7 @@ function sample(t: number, o: Record<string, number | number[]> = {}): RtdeSampl
   return { receivedAt: t, timestamp: t / 1000, values: { robot_mode: 7, safety_mode: 1, actual_q: [0, -1.5, 1.5, -1.5, -1.5, 0], actual_TCP_pose: [0.4, 0.1, 0.3, 0, 3.1, 0], actual_TCP_speed: [0.2, 0, 0, 0, 0, 0], actual_TCP_force: [0.5, 0.2, 0.3, 0, 0, 0], actual_current: [1, 1, 1, 0.5, 0.5, 0.5], payload: 1.5, ...o } };
 }
 function event(id: string, evidence: RtdeSample[], over: Partial<RobotEvent> = {}): RobotEvent {
-  return { id, type: 'protective_stop', detectedAt: 1_000_000, summary: 's', from: 'NORMAL', to: 'PROTECTIVE_STOP', evidence, after: [], dashboard: null, origin: 'real', programName: 'prog.urp', ...over };
+  return { id, type: 'protective_stop', detectedAt: 1_000_000, summary: 's', from: 'NORMAL', to: 'PROTECTIVE_STOP', evidence, messages: [], after: [], dashboard: null, origin: 'real', programName: 'prog.urp', ...over };
 }
 const calm = (n: number, o: Record<string, number | number[]> = {}) => Array.from({ length: n }, (_, i) => sample(i * 200, o));
 

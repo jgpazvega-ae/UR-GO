@@ -2,6 +2,10 @@ import * as net from 'net';
 import * as http from 'http';
 import { RTDE, PacketReader, encodePacket, encodeDataPackage, Recipe, RtdeFieldType, RtdeValue } from '../../robot/rtde/protocol';
 import { fk } from './kinematics';
+import { encode } from '../../robot/primary/protocol';
+
+/** Message source used by the mock for every controller message: UR's own 'simulated robot' source code. */
+const SIM_SOURCE = -4;
 
 /**
  * UR GO MOCK CONTROLLER - SIMULATED DATA ONLY.
@@ -20,6 +24,8 @@ export const VAR_TYPES: Record<string, RtdeFieldType> = {
 
 export interface MockOptions {
   rtdePort: number; dashboardPort: number; host?: string;
+  /** Primary-interface (read-only message stream) port. 0/undefined = ephemeral. (Note: in UR GO's config, 0 means DISABLED; here it means 'pick a free port'.) */
+  primaryPort?: number;
   /** If set (0 = ephemeral), also serves a SIMULATED PolyScope X Robot API (REST) on this port. */
   robotApiPort?: number;
   /** Variables the simulated software version does NOT provide (RTDE replies NOT_FOUND) - tests variable detection. */
@@ -41,6 +47,10 @@ export class MockController {
   state = { robotMode: 7, safetyMode: 1, runtimeState: 2, speedScaling: 1, forceSpike: 0, payload: 0, t0: Date.now(), halted: false };
   private rtdeServer: net.Server | null = null;
   private dashServer: net.Server | null = null;
+  private primaryServer: net.Server | null = null;
+  private primaryClients = new Set<net.Socket>();
+  /** Bytes received from clients on the primary port. UR GO must never send anything there, so tests assert this stays 0. */
+  primaryBytesReceived = 0;
   private conns = new Set<net.Socket>();
   private lastQ = [0, 0, 0, 0, 0, 0]; private lastT = 0; private lastTcp: number[] = [0, 0, 0, 0, 0, 0];
 
@@ -50,9 +60,11 @@ export class MockController {
     const host = this.opts.host ?? '127.0.0.1';
     this.rtdeServer = net.createServer((s) => this.onRtde(s));
     this.dashServer = net.createServer((s) => this.onDash(s));
+    this.primaryServer = net.createServer((s) => this.onPrimary(s));
     await Promise.all([
       new Promise<void>((r) => this.rtdeServer!.listen(this.opts.rtdePort, host, r)),
       new Promise<void>((r) => this.dashServer!.listen(this.opts.dashboardPort, host, r)),
+      new Promise<void>((r) => this.primaryServer!.listen(this.opts.primaryPort ?? 0, host, r)),
     ]);
     if (this.opts.robotApiPort !== undefined) {
       this.apiServer = http.createServer((req, res) => this.onApi(req, res));
@@ -61,7 +73,7 @@ export class MockController {
   }
   async stop(): Promise<void> {
     for (const c of this.conns) c.destroy();
-    await Promise.all([this.rtdeServer, this.dashServer, this.apiServer].map((s) => new Promise<void>((r) => (s ? s.close(() => r()) : r()))));
+    await Promise.all([this.rtdeServer, this.dashServer, this.primaryServer, this.apiServer].map((s) => new Promise<void>((r) => (s ? s.close(() => r()) : r()))));
   }
   get rtdePort(): number { return (this.rtdeServer!.address() as net.AddressInfo).port; }
   get robotApiPort(): number { return (this.apiServer!.address() as net.AddressInfo).port; }
@@ -82,6 +94,17 @@ export class MockController {
     if (body === undefined) { res.writeHead(req.method === 'GET' ? 404 : 405); res.end('{}'); return; }
     res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(body));
   }
+  get primaryPort(): number { return (this.primaryServer!.address() as net.AddressInfo).port; }
+  private onPrimary(s: net.Socket) {
+    this.conns.add(s); this.primaryClients.add(s);
+    s.on('data', (d) => { this.primaryBytesReceived += d.length; });
+    s.on('close', () => { this.conns.delete(s); this.primaryClients.delete(s); }); s.on('error', () => {});
+    // UR sends the Version message first, then robot-state packages (type 16) which UR GO must skip.
+    s.write(encode.version(SIM_SOURCE, 'URControl', 5, 12, 0, 0, 'UR GO MOCK - SIMULATED'));
+    s.write(encode.raw(16, Buffer.alloc(24, 1)));
+  }
+  /** Sends raw bytes to every primary-interface client (tests/scripted events). */
+  sendPrimary(buf: Buffer): void { for (const c of this.primaryClients) c.write(buf); }
   get dashboardPort(): number { return (this.dashServer!.address() as net.AddressInfo).port; }
   /** Drops all client connections (simulates a network failure) without stopping the listeners. */
   dropConnections() { for (const c of this.conns) c.destroy(); }
@@ -89,7 +112,11 @@ export class MockController {
   /** Scripted event: force/current rises for `spikeMs`, then the controller enters PROTECTIVE_STOP. */
   triggerProtectiveStop(spikeMs = 600): void {
     this.state.forceSpike = 1;
-    setTimeout(() => { this.state.safetyMode = 3; this.state.runtimeState = 4; this.state.halted = true; this.state.forceSpike = 0; }, spikeMs);
+    setTimeout(() => {
+      this.state.safetyMode = 3; this.state.runtimeState = 4; this.state.halted = true; this.state.forceSpike = 0;
+      // Codes are 0 and the text says SIMULATED on purpose: these are NOT real UR message codes.
+      this.sendPrimary(encode.safetyMode(SIM_SOURCE, 0, 0, 3)); this.sendPrimary(encode.key(SIM_SOURCE, 0, 0, 'Protective Stop', 'SIMULATED (UR GO mock): a protective stop was triggered by the simulator.'));
+    }, spikeMs);
   }
   clearProtectiveStop(): void { this.state.safetyMode = 1; this.state.runtimeState = 2; this.state.halted = false; }
 

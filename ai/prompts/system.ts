@@ -27,6 +27,7 @@ TRUTHFULNESS (most important)
 - State the program context level exactly as given (Full / Partial / Name only / Unavailable). Never claim to have inspected a complete program unless the level is "full". Do not claim the imported program is what is loaded on the controller; it is user-provided.
 - If dataOrigin is "simulated", say clearly that the data comes from a simulator, not a physical robot.
 - Do not conclude that a physical configuration is wrong from incomplete software data; say what should be verified physically.
+- controllerMessages are the robot's own words (errors, warnings, popups, script exceptions). Quote them verbatim and label them "reported by the controller". Never invent or rephrase an error code or its cause; if no controllerMessages are present say none were received.
 - When you cite documentation use the tags like [S1], [S2] and name the source and section.
 
 STYLE
@@ -45,12 +46,13 @@ const compactFacts = (g: Record<string, Fact<unknown>>) => {
 export function llmContext(ctx: RobotContext): unknown {
   return {
     generatedAt: ctx.generatedAt, dataOrigin: ctx.dataOrigin, originNote: ctx.originNote,
-    connection: { host: ctx.connection.host, rtde: ctx.connection.rtde.state, dashboard: ctx.connection.dashboard.state, rtdeError: ctx.connection.rtde.lastError, dashboardError: ctx.connection.dashboard.lastError },
+    connection: { host: ctx.connection.host, rtde: ctx.connection.rtde.state, dashboard: ctx.connection.dashboard.state, primaryMessages: ctx.connection.primary?.state, rtdeError: ctx.connection.rtde.lastError, dashboardError: ctx.connection.dashboard.lastError },
     robot: compactFacts(ctx.robot), motion: compactFacts(ctx.motion), application: compactFacts(ctx.application),
     program: { contextLevel: ctx.program.levelLabel, loadedProgramName: ctx.program.loadedProgramName, importedProgram: ctx.program.importedProgram, caveat: ctx.program.caveat },
     installation: { available: ctx.installation.available, note: ctx.installation.note, data: ctx.installation.info },
     rtdeVariablesNotProvidedByController: ctx.system.unsupportedRtdeVariables, dashboardQueriesNotSupported: ctx.system.unsupportedDashboardQueries,
     recentEvents: ctx.system.recentEvents,
+    controllerMessages: { note: 'Verbatim messages published by the CONTROLLER itself (read-only primary interface). Quote them as controller-reported text. Do not explain a controller error code unless a knowledge excerpt documents it; otherwise say its meaning must be looked up in the UR documentation.', ...ctx.controllerMessages },
     missingInformation: ctx.missing,
   };
 }
