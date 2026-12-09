@@ -1,0 +1,32 @@
+def pick_place_demo():
+  global Waypoint_Home_p=p[0.3,-0.2,0.4,0,3.14,0]
+  global Waypoint_Home_q=[0.0,-1.57,1.57,-1.57,-1.57,0.0]
+  global Waypoint_Pick_p=p[0.4,0.1,0.2,0,3.14,0]
+  global Waypoint_Pick_q=[0.3,-1.4,1.6,-1.7,-1.57,0.3]
+  global Waypoint_Above_p=p[0.4,0.1,0.35,0,3.14,0]
+  global Waypoint_Above_q=[0.3,-1.5,1.4,-1.5,-1.57,0.3]
+  global Waypoint_Place_p=p[-0.3,0.3,0.2,0,3.14,0]
+  global Waypoint_Place_q=[1.2,-1.4,1.6,-1.7,-1.57,1.2]
+  set_tcp(p[0,0,0.15,0,0,0])
+  set_payload(0.0, [0,0,0])
+  movej(get_inverse_kin(Waypoint_Home_p, qnear=Waypoint_Home_q), a=3.2, v=3.0)
+  while (True):
+    movej(Waypoint_Above_q, a=1.4, v=1.05)
+    movel(Waypoint_Pick_p, a=1.2, v=0.25)
+    set_standard_digital_out(0, True)
+    sleep(1.0)
+    set_payload(1.9, [0,0,0.06])
+    movel(Waypoint_Above_p, a=1.2, v=0.25)
+    movel(Waypoint_Above_p, a=1.2, v=0.25)
+    movel(Waypoint_Place_p, a=1.2, v=1.2)
+    movel(Waypoint_Above_p, a=1.2, v=0.25)
+    set_standard_digital_out(0, False)
+    sleep(0.8)
+    set_payload(0.0, [0,0,0])
+    movel(Waypoint_Pick_p, a=1.2, v=0.25)
+    movel(Waypoint_Above_p, a=1.2, v=0.25)
+    movel(Waypoint_Above_p, a=1.2, v=0.25)
+    movel(Waypoint_Place_p, a=1.2, v=0.25)
+    movel(Waypoint_Home_p, a=1.2, v=0.25)
+  end
+end

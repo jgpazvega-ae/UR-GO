@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  UR GO - PolyScope 5 URCap (e-Series / UR20 / UR30 running PolyScope 5.x).
+
+  Two build modes:
+   1. DEFAULT (no UR SDK needed): builds and tests the platform-independent part: the UR GO Core client, the Swing UI panel
+      and a desktop dev launcher. Output: target/urgo-polyscope5-<version>.jar (OSGi bundle without activator).
+   2. -Purcap (needs the official URCap SDK API jar): additionally compiles src/urcap/java (the PolyScope 5 integration
+      glue) and produces target/urgo-polyscope5-<version>.urcap.
+
+  The URCap API (com.ur.urcap:api) is NOT on Maven Central. It ships inside the URCap SDK zip downloaded from Universal Robots.
+  Install it once:   mvn install:install-file -Dfile=<SDK>/.../api-<ver>.jar -DgroupId=com.ur.urcap -DartifactId=api -Dversion=<ver> -Dpackaging=jar
+  and pass -Durcap.api.version=<ver>   (see polyscope5/README.md).
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>com.urgo</groupId>
+  <artifactId>urgo-polyscope5</artifactId>
+  <version>0.1.0</version>
+  <packaging>bundle</packaging>
+  <name>UR GO - Universal Robots AI Copilot (PolyScope 5)</name>
+
+  <properties>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <!-- PolyScope 5 runs a Java 8 JVM. Compile for Java 8 even when building with a newer JDK. -->
+    <maven.compiler.release>8</maven.compiler.release>
+    <urcap.api.version>1.14.0</urcap.api.version>
+    <urgo.vendor>UR GO Project</urgo.vendor>
+  </properties>
+
+  <dependencies>
+    <dependency><groupId>junit</groupId><artifactId>junit</artifactId><version>4.13.2</version><scope>test</scope></dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.felix</groupId><artifactId>maven-bundle-plugin</artifactId><version>5.1.9</version><extensions>true</extensions>
+        <configuration>
+          <instructions>
+            <Bundle-SymbolicName>com.urgo.polyscope5</Bundle-SymbolicName>
+            <Bundle-Name>UR GO</Bundle-Name>
+            <Bundle-Version>${project.version}</Bundle-Version>
+            <Bundle-Vendor>${urgo.vendor}</Bundle-Vendor>
+            <Bundle-Description>Local AI copilot for Universal Robots (read-only)</Bundle-Description>
+            <Bundle-License>Proprietary</Bundle-License>
+            <Bundle-Copyright>Copyright (c) UR GO Project</Bundle-Copyright>
+            <Export-Package>!*</Export-Package>
+            <Private-Package>com.urgo.client,com.urgo.ui</Private-Package>
+            <Import-Package>javax.swing.*,java.awt.*,*;resolution:=optional</Import-Package>
+          </instructions>
+        </configuration>
+      </plugin>
+      <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-surefire-plugin</artifactId><version>3.2.5</version></plugin>
+    </plugins>
+  </build>
+
+  <profiles>
+    <profile>
+      <id>urcap</id>
+      <dependencies>
+        <dependency><groupId>com.ur.urcap</groupId><artifactId>api</artifactId><version>${urcap.api.version}</version><scope>provided</scope></dependency>
+      </dependencies>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.codehaus.mojo</groupId><artifactId>build-helper-maven-plugin</artifactId><version>3.5.0</version>
+            <executions><execution><id>add-urcap-source</id><phase>generate-sources</phase><goals><goal>add-source</goal></goals><configuration><sources><source>src/urcap/java</source></sources></configuration></execution></executions>
+          </plugin>
+          <plugin>
+            <groupId>org.apache.felix</groupId><artifactId>maven-bundle-plugin</artifactId>
+            <configuration>
+              <instructions>
+                <Bundle-Activator>com.urgo.urcap.Activator</Bundle-Activator>
+                <Export-Package>!*</Export-Package>
+                <Private-Package>com.urgo.client,com.urgo.ui,com.urgo.urcap</Private-Package>
+                <Import-Package>com.ur.urcap.api.*,org.osgi.framework,javax.swing.*,java.awt.*,*;resolution:=optional</Import-Package>
+              </instructions>
+            </configuration>
+          </plugin>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId><artifactId>maven-antrun-plugin</artifactId><version>3.1.0</version>
+            <executions><execution><id>urcap-package</id><phase>package</phase><goals><goal>run</goal></goals>
+              <configuration><target><copy file="${project.build.directory}/${project.build.finalName}.jar" tofile="${project.build.directory}/${project.build.finalName}.urcap"/></target></configuration></execution></executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
+</project>
