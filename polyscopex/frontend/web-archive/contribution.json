@@ -1,6 +1,11 @@
 {
-  "_note": "UNVERIFIED against the PolyScope X SDK v0.22 contribution schema - validate in the SDK dev container.",
-  "applications": [
-    { "id": "ur-go-app", "name": "UR GO", "type": "application", "entry": "ur-go-app.js", "tag": "ur-go-app" }
-  ]
+  "applicationNodes": [
+    {
+      "translationPath": "assets/i18n/",
+      "behaviorURI": "ur-go-application-node.worker.js",
+      "presenterURI": "ur-go-app.js",
+      "componentTagName": "ur-go-app"
+    }
+  ],
+  "programNodes": []
 }

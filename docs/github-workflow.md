@@ -90,6 +90,9 @@ El workflow no se ha ejecutado aún en GitHub Actions; sus comandos sí se proba
 - Manuales o PDF con copyright del fabricante: la base de conocimiento es local; no los commitees.
 - Si subiste un secreto por error: **revócalo/rótalo primero**, y luego limpia el historial. Borrarlo en un commit nuevo no basta.
 
+## 7b. Material con licencia de terceros (SDK de Universal Robots)
+El SDK de PolyScope X (https://github.com/UniversalRobots/PolyScopeX_URCap_SDK) está bajo la *License Terms for SDKs* de Universal Robots: no lo copies a este repo (público), no subas su esquema `manifest-spec-*.json`, el SDK descomprimido, URSim ni lo generado a partir de plantillas del SDK. `.gitignore` bloquea los nombres habituales; nuestros scripts reciben la **ruta local** del SDK como argumento. Resumen y enlaces en `polyscopex/README.md`.
+
 ## 8. Configuración recomendada del repositorio (la hace el propietario)
 Estos ajustes no se aplicaron automáticamente; requieren permisos de administrador. En *Settings*:
 - **Branches → Add rule** para `main`: *Require a pull request before merging* (con 0 aprobaciones requeridas si trabajas solo: no puedes aprobar tu propio PR), *Require status checks* → `Core (TypeScript) build + tests` y `PolyScope 5 client (Maven, no SDK)` (los checks aparecen tras la primera ejecución del CI), *Block force pushes*, *Restrict deletions*.

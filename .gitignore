@@ -5,3 +5,11 @@ target/
 .ur-go-data/
 build-out/
 dist-package/
+
+# PolyScope X / URSim SDK material is under Universal Robots' SDK license: never commit it (see polyscopex/README.md)
+sdk-polyscopex-*/
+ursim-polyscopex-*/
+manifest-spec-*.json
+*.urcapx
+*.urcap
+target/

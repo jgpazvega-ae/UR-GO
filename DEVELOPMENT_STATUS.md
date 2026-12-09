@@ -2,7 +2,7 @@
 **Phase:** 1–6 first pass complete for the Core; URCap shells written but SDK-unverified.
 
 ## Build/test results (executed in this environment)
-- Core: `npm test` → 81 tests, 80 pass, 0 fail, 1 skipped (real-Ollama, opt-in). Real Ollama + qwen3:0.6b chat (EN/ES) verified earlier via `UR_GO_E2E_OLLAMA`.
+- Core: `npm test` → 90 tests, 89 pass, 0 fail, 1 skipped (real-Ollama, opt-in). Real Ollama + qwen3:0.6b chat (EN/ES) verified earlier via `UR_GO_E2E_OLLAMA`.
 - PS5: `mvn package` (no SDK) → 15 tests pass; Swing panel ran live under xvfb against the Core.
 - Browser UI screenshotted against mock robot.
 - Not run: `.urcap` build (`-Purcap`), `.urcapx` build, Docker image build (no Docker daemon, SDKs not downloadable), any real robot or URSim.
@@ -25,8 +25,10 @@
 | PS5 Swing panel/client | Implemented and tested |
 | PS5 URCap OSGi glue | Implemented, not tested (SDK blocked) |
 | PS5 pendant keyboard integration | Planned / unverified |
-| PSX manifest, contribution.json, web component, Dockerfile | Implemented, not tested (SDK/Docker blocked) |
-| Primary-interface error/warning parsing, `.urp`/`.urpx` parsing, installation XML, OCR for scanned PDFs | Planned |
+| PSX `manifest.yaml` (structure) | Validated against the official SDK 6.7.115 manifest schema (validator script in repo; schema not committed, SDK license) |
+| PSX `contribution.json`, web component, Dockerfile, `.urcapx` build | Not runnable / never built: the real frontend needs the SDK's Angular + contribution-api (private registry), and there is no Docker daemon. See polyscopex/README.md |
+| Primary-interface error/warning parsing (controller messages) | Implemented and tested vs mock only: read-only port 30011, Robot Message layouts from UR's Primary/Secondary Client Interface document (5.9/5.10), verbatim text in report/context/UI, zero bytes sent. **Assumption:** big-endian (not stated by UR; size-validated). Never run against a real controller. |
+| `.urp`/`.urpx` parsing, installation XML, OCR for scanned PDFs | Planned |
 | LLM tool-calling loop | Planned (intent routing instead) |
 | Real-robot / URSim validation, UR3e–UR30 matrix | Planned (no hardware) |
 
@@ -34,7 +36,7 @@
 RTDE handshake reset no longer crashes the Core; safety facts are only reported from a live, fresh RTDE sample; optimizer duplicate/blend patches no longer corrupt programs; env overrides (token/host) are never persisted; Ollama cancel now aborts mid-stream; HTTP API requires JSON bodies and refuses foreign Origin/Host (CSRF/DNS rebinding); Docker image fixes (UI path, writable data dir); PS5 panel persists the Core URL (compiles only with SDK, unverified). Each core fix has a regression test.
 
 ## Limitations
-Mock-only robot validation; 0.6B model used for tests is weak; Core is unaudited; PSX service host names/manifest fields unverified.
+Mock-only robot validation; 0.6B model used for tests is weak; Core is unaudited; PSX manifest structure is validated against the SDK schema but its values (Robot API path, primary host name) and the whole URCap runtime are unverified.
 
 ## Next tasks
-Obtain both SDKs, validate URCaps on URSim/PolyScope X simulator; verify RTDE variable sets per model; active-error parsing; tool-calling with allowlisted read-only tools.
+PolyScope X: obtain the SDK's private npm packages (Azure DevOps registry), build the Angular frontend + `.urcapx`, run on URSim; PolyScope 5 SDK still needed; verify RTDE variable sets per model; run the primary-interface reader against URSim/a real controller to confirm the byte-order assumption; tool-calling with allowlisted read-only tools.

@@ -1,30 +1,44 @@
 # UR GO - PolyScope X URCap manifest.
-# STATUS: written from the PolyScope X SDK v0.22 documentation structure; NOT validated against the official SDK
-# (SDK not downloadable from this build environment). Run `npm run build` / validation inside the SDK dev container
-# and correct field names if the SDK reports differences.
-vendorID: urgo
-urcapID: ur-go
-name: UR GO
-description: Local AI copilot (Qwen via Ollama) - read-only robot analysis
-vendor: UR GO
-version: 0.1.0
-apiVersion: 1
-backend:
+# Structure validated against the official manifest-spec-19.15.19.json from the PolyScope X SDK 6.7.115
+# (run polyscopex/scripts/validate-manifest.py with your local copy of that schema). Field NAMES and structure are verified;
+# the VALUES marked "(unverified)" below are still guesses that need a PolyScope X simulator to confirm.
+metadata:
+  vendorID: urgo
+  urcapID: ur-go
+  vendorName: UR GO
+  urcapName: UR GO
+  version: 0.1.0
+  description: Local AI copilot (Qwen via Ollama) - read-only robot analysis
+artifacts:
+  webArchives:
+    - id: ur-go-frontend
+      folder: ur-go-frontend
   containers:
     - id: ur-go-core
-      image: ur-go-core:0.1.0
+      # Path of the saved Docker image INSIDE the .urcapx (see scripts/assemble-urcapx.sh), as in the SDK samples.
+      image: ur-go-core/ur-go-core.tar
       ingress:
         - id: api
           containerPort: 8765
           protocol: http
-          proxyUrl: true
+          proxyUrl: /
       environment:
-        UR_GO_PLATFORM: polyscopex
-        # Robot API through the service gateway (verify path in your SDK version)
-        UR_GO_ROBOT_API_URL: http://servicegateway/universal-robots/robot-api
-        UR_GO_ROBOT_HOST: urcontrol-rtde  # RTDE service host name (verify in SDK docs)
-        UR_GO_HOST: 0.0.0.0               # Core listen address inside the container network (not published)
+        - name: UR_GO_PLATFORM
+          value: polyscopex
+        # (unverified) Robot API base URL through the service gateway; the SDK does not document this path.
+        - name: UR_GO_ROBOT_API_URL
+          value: http://servicegateway/universal-robots/robot-api
+        # Verified by the SDK RTDE sample: a container reaches a controller service by the service's DNS name.
+        - name: UR_GO_ROBOT_HOST
+          value: urcontrol-rtde
+        # (unverified) same DNS-name convention for the read-only primary interface (port 30011).
+        - name: UR_GO_PRIMARY_HOST
+          value: urcontrol-primary-read-only
+        # Listen address inside the container network (the port is only reachable through the ingress).
+        - name: UR_GO_HOST
+          value: 0.0.0.0
+      # Controller services this container may reach. Only read-only/streaming ones: UR GO never uses the URScript-accepting
+      # urcontrol-primary / urcontrol-secondary / urcontrol-real-time / urcontrol-interpreter services.
       services:
-        - urcontrol-rtde
-frontend:
-  webArchive: frontend/web-archive
+        - service: urcontrol-rtde
+        - service: urcontrol-primary-read-only
