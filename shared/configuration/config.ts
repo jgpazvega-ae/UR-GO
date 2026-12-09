@@ -147,6 +147,9 @@ export class ConfigStore {
       return validateConfig(merged).length ? structuredClone(DEFAULT_CONFIG) : merged;
     } catch { return structuredClone(DEFAULT_CONFIG); }
   }
+  /** Config as loaded from the file, before environment overrides. */
+  fileBase: UrGoConfig | null = null;
+  envPaths: string[][] = [];
   get(): UrGoConfig { return this.cfg; }
   /** Returns validation errors; config is only changed and persisted when valid. */
   update(patch: unknown): string[] {
@@ -162,7 +165,14 @@ export class ConfigStore {
   persist(): void {
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
     const tmp = this.file + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(this.cfg, null, 2), { mode: 0o600 });
+    // Values forced by UR_GO_* environment variables are runtime-only: write the file value for those keys, never the override.
+    const out = structuredClone(this.cfg) as unknown as Json;
+    for (const path of this.envPaths) {
+      let o: Json = out, b: Json | undefined = this.fileBase as unknown as Json;
+      for (const k of path.slice(0, -1)) { o = o[k] as Json; b = b?.[k] as Json | undefined; }
+      const last = path[path.length - 1]; if (b && last in b) o[last] = b[last]; else delete o[last];
+    }
+    fs.writeFileSync(tmp, JSON.stringify(out, null, 2), { mode: 0o600 });
     fs.renameSync(tmp, this.file);
   }
   /** Config without secrets, for API responses. */
@@ -177,7 +187,8 @@ export class ConfigStore {
 export function loadConfigStore(file: string, env: NodeJS.ProcessEnv = process.env): ConfigStore {
   const store = new ConfigStore(file);
   const patch: Json = {};
-  const set = (p: string[], v: unknown) => { let o = patch; for (const k of p.slice(0, -1)) o = (o[k] ??= {}) as Json; o[p[p.length - 1]] = v; };
+  const paths: string[][] = [];
+  const set = (p: string[], v: unknown) => { paths.push(p); let o = patch; for (const k of p.slice(0, -1)) o = (o[k] ??= {}) as Json; o[p[p.length - 1]] = v; };
   if (env.UR_GO_OLLAMA_URL) set(['ai', 'endpoint'], env.UR_GO_OLLAMA_URL);
   if (env.UR_GO_MODEL) set(['ai', 'model'], env.UR_GO_MODEL);
   if (env.UR_GO_ROBOT_HOST) set(['robot', 'host'], env.UR_GO_ROBOT_HOST);
@@ -193,7 +204,7 @@ export function loadConfigStore(file: string, env: NodeJS.ProcessEnv = process.e
   if (env.UR_GO_DATA_DIR) set(['dataDir'], env.UR_GO_DATA_DIR);
   if (Object.keys(patch).length) {
     const next = mergeConfig(store.get() as unknown as Json, patch) as unknown as UrGoConfig;
-    if (validateConfig(next).length === 0) (store as unknown as { cfg: UrGoConfig }).cfg = next; // env overrides are not persisted
+    if (validateConfig(next).length === 0) { store.fileBase = structuredClone(store.get()); store.envPaths = paths; (store as unknown as { cfg: UrGoConfig }).cfg = next; } // env overrides are runtime-only
   }
   return store;
 }

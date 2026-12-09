@@ -2,7 +2,7 @@
 **Phase:** 1–6 first pass complete for the Core; URCap shells written but SDK-unverified.
 
 ## Build/test results (executed in this environment)
-- Core: `npm test` → 69 tests, 68 pass, 0 fail, 1 skipped (real-Ollama, opt-in). Real Ollama + qwen3:0.6b chat (EN/ES) verified earlier via `UR_GO_E2E_OLLAMA`.
+- Core: `npm test` → 75 tests, 74 pass, 0 fail, 1 skipped (real-Ollama, opt-in). Real Ollama + qwen3:0.6b chat (EN/ES) verified earlier via `UR_GO_E2E_OLLAMA`.
 - PS5: `mvn package` (no SDK) → 15 tests pass; Swing panel ran live under xvfb against the Core.
 - Browser UI screenshotted against mock robot.
 - Not run: `.urcap` build (`-Purcap`), `.urcapx` build, Docker image build (no Docker daemon, SDKs not downloadable), any real robot or URSim.
@@ -28,6 +28,9 @@
 | Primary-interface error/warning parsing, `.urp`/`.urpx` parsing, PDF ingest, installation XML | Planned |
 | LLM tool-calling loop | Planned (intent routing instead) |
 | Real-robot / URSim validation, UR3e–UR30 matrix | Planned (no hardware) |
+
+## Code-review fixes (second pass)
+RTDE handshake reset no longer crashes the Core; safety facts are only reported from a live, fresh RTDE sample; optimizer duplicate/blend patches no longer corrupt programs; env overrides (token/host) are never persisted; Ollama cancel now aborts mid-stream; HTTP API requires JSON bodies and refuses foreign Origin/Host (CSRF/DNS rebinding); Docker image fixes (UI path, writable data dir); PS5 panel persists the Core URL (compiles only with SDK, unverified). Each core fix has a regression test.
 
 ## Limitations
 Mock-only robot validation; 0.6B model used for tests is weak; Core is unaudited; PSX service host names/manifest fields unverified.

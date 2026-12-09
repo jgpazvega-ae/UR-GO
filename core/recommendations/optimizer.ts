@@ -71,7 +71,7 @@ export function analyzeProgram(model: ProgramModel, level: ProgramContextLevel):
 
   // 4. redundant instructions
   const dups: MotionStmt[] = [];
-  for (let i = 1; i < discrete.length; i++) { const a = discrete[i - 1], b = discrete[i]; if (targetKey(a) === targetKey(b) && a.a === b.a && a.v === b.v && a.r === b.r && b.line - a.line < 5 && a.inFunction === b.inFunction) dups.push(b); }
+  for (let i = 1; i < discrete.length; i++) { const a = discrete[i - 1], b = discrete[i]; if (targetKey(a) === targetKey(b) && a.a === b.a && a.v === b.v && a.r === b.r && a.inFunction === b.inFunction && !model.statements.some((s) => s.line > a.line && s.line < b.line) && a.target.kind !== 'expression') dups.push(b); }
   if (dups.length) recs.push({ id: id(), category: 'motion', severity: 'suggestion', autoPatch: 'remove_duplicate', title: `${dups.length} consecutive identical move(s)`, currentCondition: `Lines ${dups.map((d) => d.line).join(', ')} repeat the previous move to the same target with identical parameters.`, proposedImprovement: 'Remove the duplicate instruction if no I/O action or wait between them depends on it.', technicalExplanation: 'A repeated move to the position the robot already reached adds a command-processing step with no motion.', expectedBenefit: 'Slightly shorter cycle and cleaner program.', risks: 'If the duplicate exists to re-assert a position (e.g., after a force mode or external disturbance), removing it changes behaviour.', requiredValidation: 'Review the surrounding logic and run in simulation or at reduced speed.', lines: dups.map((d) => d.line) });
   const sp = model.statements.filter((s) => s.type === 'set_payload') as Array<Stmt & { value?: number }>;
   const spLoop = sp.filter((s) => s.loopDepth > 0);

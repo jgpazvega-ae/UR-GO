@@ -53,9 +53,11 @@ export function buildRobotContext(connector: RobotConnector, stores: ContextStor
 
   const model = inferModel(dash);
   const ps = parsePolyscopeVersion(dash?.polyscopeVersion);
-  const safetyNum = typeof v.safety_mode === 'number' ? v.safety_mode : undefined;
-  const robotNum = typeof v.robot_mode === 'number' ? v.robot_mode : undefined;
-  const runtimeNum = typeof v.runtime_state === 'number' ? v.runtime_state : undefined;
+  // Safety-relevant facts are only reported from a LIVE, FRESH sample; a cached sample after a disconnect must never look current.
+  const fresh = liveRtde && !stale;
+  const safetyNum = fresh && typeof v.safety_mode === 'number' ? v.safety_mode : undefined;
+  const robotNum = fresh && typeof v.robot_mode === 'number' ? v.robot_mode : undefined;
+  const runtimeNum = fresh && typeof v.runtime_state === 'number' ? v.runtime_state : undefined;
 
   const dFact = <T,>(label: string, val: T | null | undefined, name: string) => fact<T>(label, st.dashboard.state === 'connected' ? val ?? null : null, 'verified_robot', `Dashboard:${name}`, st.dashboard.state !== 'connected' ? 'No Dashboard connection' : val == null ? 'Command not supported or returned nothing' : undefined);
 
@@ -86,7 +88,7 @@ export function buildRobotContext(connector: RobotConnector, stores: ContextStor
     tcpForce: rtde('Generalized TCP force [N..., Nm...]', 'actual_TCP_force', (x) => rv(x, 2)),
     jointCurrentsA: rtde('Joint currents (A)', 'actual_current', (x) => rv(x, 3)),
     jointTemperaturesC: rtde('Joint temperatures (C)', 'joint_temperatures', (x) => rv(x, 1)),
-    toolInformation: fact('Tool information', typeof v.tool_mode === 'number' ? { toolMode: v.tool_mode } : null, 'verified_robot', 'RTDE:tool_mode'),
+    toolInformation: fact('Tool information', fresh && typeof v.tool_mode === 'number' ? { toolMode: v.tool_mode } : null, 'verified_robot', 'RTDE:tool_mode'),
   };
 
   const application: RobotContext['application'] = {

@@ -64,3 +64,13 @@ test('hardware recommendation stays inside the documented Qwen3 sizes', () => {
   assert.equal(recommendQwenForHardware({ vramGb: 24 }).chat, 'qwen3:30b'); assert.equal(recommendQwenForHardware({ vramGb: 12 }).chat, 'qwen3:14b'); assert.equal(recommendQwenForHardware({ vramGb: 8 }).chat, 'qwen3:8b');
   assert.equal(recommendQwenForHardware({ ramGb: 16 }).chat, 'qwen3:8b'); assert.equal(recommendQwenForHardware({ ramGb: 4 }).chat, 'qwen3:1.7b');
 });
+
+test('cancelling mid-stream (after headers) stops generation: the Ollama request is aborted', async () => {
+  const mo = new MockOllama({ mode: 'slow' }); await mo.start(); const ac = new AbortController();
+  try {
+    let got = 0; const t0 = Date.now();
+    await assert.rejects(async () => { for await (const c of prov(mo.url, { requestTimeoutMs: 5000 }).chatStream([{ role: 'user', content: 'x' }], { model: 'qwen3:8b', signal: ac.signal })) { if (c.content && ++got === 3) ac.abort(); } }, /Cancelled/);
+    assert.ok(Date.now() - t0 < 2000);
+    await new Promise((r) => setTimeout(r, 150)); assert.equal(mo.slowClosed, true, 'server saw the client disconnect');
+  } finally { await mo.stop(); }
+});

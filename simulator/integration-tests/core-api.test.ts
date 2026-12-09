@@ -11,6 +11,10 @@ import { UrGoCore } from '../../core/conversation/core';
 import { createHttpServer } from '../../server/http';
 import { DASHBOARD_READ_ONLY_COMMANDS } from '../../robot/dashboard/client';
 
+// The API requires Content-Type: application/json on POST/PUT (CSRF defence); real clients send it, so default it here like they do.
+const realFetch = globalThis.fetch;
+globalThis.fetch = ((u: any, init: any = {}) => realFetch(u, init?.body !== undefined && !(init.headers && Object.keys(init.headers).some((k) => k.toLowerCase() === 'content-type')) ? { ...init, headers: { 'content-type': 'application/json', ...(init.headers ?? {}) } } : init)) as typeof fetch;
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function until(f: () => boolean, ms = 8000) { const t = Date.now(); while (!f()) { if (Date.now() - t > ms) throw new Error('timeout'); await sleep(25); } }
 const fixture = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'simulator', 'fixtures', 'pick_place.script'), 'utf8');

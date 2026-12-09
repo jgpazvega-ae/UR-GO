@@ -4,6 +4,7 @@ services:
     build: { context: ../.., dockerfile: polyscopex/Dockerfile }
     ports: ["127.0.0.1:8765:8765"]
     environment:
+      UR_GO_PLATFORM: polyscope5   # robot at ROBOT_HOST exposes the Dashboard (PS5); use polyscopex for PolyScope X
       UR_GO_HOST: 0.0.0.0
       UR_GO_TOKEN: change-me
       UR_GO_OLLAMA_URL: http://host.docker.internal:11434

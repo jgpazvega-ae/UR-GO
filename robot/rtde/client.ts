@@ -15,7 +15,7 @@ export class RtdeClient extends EventEmitter {
   private recipe: Recipe | null = null;
   closed = true;
 
-  constructor(private host: string, private port: number, private timeoutMs = 3000) { super(); }
+  constructor(private host: string, private port: number, private timeoutMs = 3000) { super(); this.on('error', () => { /* failures surface via promise rejection / 'close'; never an uncaught exception */ }); }
 
   connect(): Promise<void> {
     return new Promise((resolve, reject) => {

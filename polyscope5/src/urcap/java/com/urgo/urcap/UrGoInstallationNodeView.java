@@ -34,13 +34,19 @@ public class UrGoInstallationNodeView implements SwingInstallationNodeView<UrGoI
                 });
             }
         });
+        panel.setUrlListener(new UrGoPanel.UrlListener() {
+            @Override public void onUrlChanged(String u) { if (current != null) current.setCoreUrl(u); }
+        });
         jPanel.add(panel, BorderLayout.CENTER);
     }
 
     void open(UrGoInstallationNodeContribution c) {
+        current = c;
         if (client != null) client.setBaseUrl(c.getCoreUrl());
         if (panel != null) panel.startPolling();
     }
+
+    private UrGoInstallationNodeContribution current;
 
     void close() { if (panel != null) panel.stopPolling(); }
 }

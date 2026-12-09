@@ -14,6 +14,8 @@ export interface Proposal {
   exportedTo?: string;
 }
 
+function splitTopLevel(a: string): string[] { const out: string[] = []; let d = 0, cur = ''; for (const ch of a) { if ('[('.includes(ch)) d++; if ('])'.includes(ch)) d--; if (ch === ',' && d === 0) { out.push(cur.trim()); cur = ''; } else cur += ch; } if (cur.trim()) out.push(cur.trim()); return out; }
+
 export const sha256 = (t: string) => crypto.createHash('sha256').update(t).digest('hex');
 
 /** Mechanical, text-level patch generator for the two safe transformations. Returns the new text and the lines changed. */
@@ -25,8 +27,10 @@ export function applyPatches(text: string, recs: Recommendation[]): { text: stri
     if (r.autoPatch === 'add_blend') {
       for (const ln of r.lines) {
         const raw = lines[ln - 1]; if (raw === undefined) continue;
-        const m = /^(\s*)(movel|movej)\((.*)\)(\s*(?:#.*)?)$/.exec(raw);
+        const m = /^(\s*)(movel|movej)\((.*?)\)(\s*(?:#.*)?)$/.exec(raw);
         if (!m || /(^|[ ,(])r\s*=/.test(m[3])) continue;
+        // positional radius already present (5th argument) or nested parentheses: do not touch, a wrong patch is worse than none
+        if (splitTopLevel(m[3]).length >= 5 || /[()]/.test(m[3].replace(/p?\[[^\]]*\]/g, ''))) continue;
         lines[ln - 1] = `${m[1]}${m[2]}(${m[3]}, r=${THRESHOLDS.defaultBlend})${m[4]}`; changed.push(ln);
       }
     } else if (r.autoPatch === 'remove_duplicate') for (const ln of r.lines) removals.add(ln);

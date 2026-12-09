@@ -18,7 +18,9 @@ WORKDIR /app
 COPY --from=build /app/dist ./dist
 COPY server/web ./dist/server/web
 COPY package.json .
-ENV NODE_ENV=production UR_GO_PLATFORM=polyscopex
+ENV NODE_ENV=production
 EXPOSE 8765
+RUN mkdir -p /app/.ur-go-data && chown node:node /app/.ur-go-data
+ENV UR_GO_DATA_DIR=/app/.ur-go-data
 USER node
 CMD ["node", "dist/server/main.js"]

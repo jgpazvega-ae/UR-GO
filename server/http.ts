@@ -9,7 +9,7 @@ import { safeId } from '../core/security/policy';
 import { RtdeSample } from '../shared/models/robot';
 
 export const CORE_VERSION = '0.1.0';
-const WEB_DIR = path.join(__dirname, '..', '..', 'server', 'web');
+const WEB_DIR = ((): string => { const a = path.join(__dirname, 'web'); return fs.existsSync(a) ? a : path.join(__dirname, '..', '..', 'server', 'web'); })();
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json' };
 
 class HttpError extends Error { constructor(public status: number, message: string) { super(message); } }
@@ -51,6 +51,15 @@ export function createHttpServer(core: UrGoCore): http.Server {
       const p = url.pathname;
       if (!p.startsWith('/api/') && p !== '/health') return serveStatic(p, res);
       if (p === '/health') return send(res, 200, { ok: true, name: 'UR GO Core', version: CORE_VERSION, mode: 'read-only' }, cors);
+      // CSRF / DNS-rebinding defence for the local API: Host must be loopback or the configured host, Origin (if any) must be same-origin or allowlisted,
+      // and bodies must be declared JSON (a cross-site "simple" text/plain POST can't pass).
+      const hostName = (req.headers.host ?? '').replace(/:\d+$/, '').replace(/^\[|\]$/g, '');
+      const okHosts = new Set(['127.0.0.1', 'localhost', '::1', cfg.server.host]);
+      if (cfg.server.host === '0.0.0.0' || cfg.server.host === '::') okHosts.add(hostName); // listening on all interfaces: Host cannot be pinned (token is the control)
+      if (!okHosts.has(hostName)) return send(res, 403, { error: 'host not allowed' }, cors);
+      if (origin && !cfg.server.corsOrigins.includes(origin) && new URL(origin).host !== req.headers.host) return send(res, 403, { error: 'cross-origin request refused' }, cors);
+      const hasBody = req.headers['transfer-encoding'] !== undefined || Number(req.headers['content-length'] ?? 0) > 0;
+      if ((req.method === 'POST' || req.method === 'PUT') && hasBody && !/^application\/json\b/i.test(String(req.headers['content-type'] ?? ''))) return send(res, 415, { error: 'Content-Type must be application/json' }, cors);
       if (cfg.server.authToken) {
         const h = req.headers.authorization ?? '';
         if (!h.startsWith('Bearer ') || !tokenOk(h.slice(7), cfg.server.authToken)) { core.audit.write('anonymous', 'api.auth', 'denied', { path: p }); return send(res, 401, { error: 'unauthorized' }, cors); }

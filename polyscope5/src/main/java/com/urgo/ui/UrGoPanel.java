@@ -16,6 +16,11 @@ import java.util.concurrent.Callable;
  * Sized for the 12" pendant (touch targets >= 48 px, large fonts). All network I/O runs off the EDT.
  */
 public class UrGoPanel extends JPanel {
+    /** Notified when the user changes the Core URL so the host can persist it (e.g. in the URCap DataModel). */
+    public interface UrlListener { void onUrlChanged(String url); }
+    private UrlListener urlListener;
+    public void setUrlListener(UrlListener l) { this.urlListener = l; }
+
     private static final Font BASE = new Font(Font.SANS_SERIF, Font.PLAIN, 18);
     private static final Font MONO = new Font(Font.MONOSPACED, Font.PLAIN, 16);
     private static final Color ACCENT = new Color(0, 163, 224);
@@ -200,7 +205,7 @@ public class UrGoPanel extends JPanel {
         url.setPreferredSize(new Dimension(600, 52));
         url.addActionListener(new java.awt.event.ActionListener() {
             public void actionPerformed(java.awt.event.ActionEvent e) {
-                textEntry.request("UR GO Core URL (e.g. http://192.168.0.50:8765)", client.getBaseUrl(), new TextEntry.Callback() { public void onText(String t) { if (t != null) { client.setBaseUrl(t); url.setText("Core URL: " + client.getBaseUrl()); } } });
+                textEntry.request("UR GO Core URL (e.g. http://192.168.0.50:8765)", client.getBaseUrl(), new TextEntry.Callback() { public void onText(String t) { if (t != null) { client.setBaseUrl(t); if (urlListener != null) urlListener.onUrlChanged(client.getBaseUrl()); url.setText("Core URL: " + client.getBaseUrl()); } } });
             }
         });
         JButton token = btn("Access token…");

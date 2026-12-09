@@ -86,10 +86,15 @@ export class OllamaProvider implements AiProvider {
     if (!res.body) throw new OllamaError('Ollama returned no body', 'protocol');
 
     const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = '';
-    const idle = () => new Promise<never>((_, rej) => setTimeout(() => rej(new OllamaError('Ollama stopped sending data (idle timeout)', 'timeout')), s.requestTimeoutMs));
+    const cancelled = new Promise<never>((_, rej) => { const f = () => rej(new OllamaError('Cancelled', 'protocol')); if (opts.signal?.aborted) f(); else opts.signal?.addEventListener('abort', f, { once: true }); });
+    cancelled.catch(() => { /* handled by the race below */ });
     try {
       for (;;) {
-        const { done, value } = await Promise.race([reader.read(), idle()]);
+        let timer: NodeJS.Timeout | undefined;
+        const idle = new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new OllamaError('Ollama stopped sending data (idle timeout)', 'timeout')), s.requestTimeoutMs); });
+        let step: ReadableStreamReadResult<Uint8Array>;
+        try { step = await Promise.race([reader.read(), idle, cancelled]); } finally { clearTimeout(timer); }
+        const { done, value } = step;
         if (done) break;
         buf += dec.decode(value, { stream: true });
         let i;

@@ -4,7 +4,7 @@ import * as http from 'http';
 export interface MockOllamaOptions {
   models?: string[];
   reply?: (messages: Array<{ role: string; content: string }>) => string;
-  mode?: 'ok' | 'http500' | 'hang' | 'drop-mid-stream' | 'bad-json';
+  mode?: 'ok' | 'http500' | 'hang' | 'drop-mid-stream' | 'bad-json' | 'slow';
   embedDim?: number;
   embedFails?: boolean;
 }
@@ -25,6 +25,7 @@ export class MockOllama {
     });
     await new Promise<void>((r) => this.server!.listen(0, '127.0.0.1', r));
   }
+  slowClosed = false;
   async stop(): Promise<void> { this.server?.closeAllConnections?.(); await new Promise<void>((r) => this.server ? this.server.close(() => r()) : r()); }
   private json(res: http.ServerResponse, status: number, o: unknown) { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); }
   private handle(url: string, body: any, res: http.ServerResponse) {
@@ -44,6 +45,11 @@ export class MockOllama {
       if (mode === 'http500') return this.json(res, 500, { error: 'boom' });
       if (mode === 'hang') return; // never answers
       res.writeHead(200, { 'content-type': 'application/x-ndjson' });
+      if (mode === 'slow') { // endless slow stream; records whether the client hung up (cancel propagation)
+        res.on('close', () => { this.slowClosed = true; });
+        const t = setInterval(() => { if (res.writableEnded || res.destroyed) return clearInterval(t); res.write(JSON.stringify({ model: body.model, message: { role: 'assistant', content: 'tok ' }, done: false }) + '\n'); }, 30);
+        res.on('close', () => clearInterval(t)); return;
+      }
       if (mode === 'bad-json') { res.write('this is not json\n'); return res.end(); }
       const text = (this.opts.reply ?? (() => 'OK from mock'))(body.messages);
       const parts = text.match(/.{1,12}/gs) ?? [''];
