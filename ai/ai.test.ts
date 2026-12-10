@@ -74,3 +74,37 @@ test('cancelling mid-stream (after headers) stops generation: the Ollama request
     await new Promise((r) => setTimeout(r, 150)); assert.equal(mo.slowClosed, true, 'server saw the client disconnect');
   } finally { await mo.stop(); }
 });
+
+import { ModelInstaller, MODEL_CATALOG } from './model-manager/installer';
+const until = async (f: () => boolean, ms = 3000) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise((r) => setTimeout(r, 15)); };
+
+test('installer pulls an allowlisted model with progress and reports success', async () => {
+  const mo = new MockOllama({ models: [] }); await mo.start();
+  try {
+    let installed = 0; const ins = new ModelInstaller(() => mo.url, () => installed++);
+    assert.equal(ins.start('qwen3:4b'), null);
+    assert.match(ins.start('qwen3:8b') ?? '', /already in progress/);
+    await until(() => ins.status().state !== 'pulling');
+    const st = ins.status(); assert.equal(st.state, 'done'); assert.equal(st.percent, 100); assert.equal(installed, 1);
+    assert.equal(mo.requests.find((r) => r.path === '/api/pull')!.body.model, 'qwen3:4b');
+    assert.deepEqual((await prov(mo.url).listModels()).map((m) => m.name), ['qwen3:4b']);
+  } finally { await mo.stop(); }
+});
+
+test('installer refuses names outside the catalog and never calls Ollama for them', async () => {
+  const mo = new MockOllama({}); await mo.start();
+  try {
+    const ins = new ModelInstaller(() => mo.url);
+    for (const bad of ['llama3', 'qwen3:4b; rm -rf /', '../x', '', 'hf.co/evil/model']) assert.match(ins.start(bad) ?? '', /not in the allowed list/);
+    assert.equal(mo.requests.some((r) => r.path === '/api/pull'), false);
+    assert.ok(MODEL_CATALOG.every((m) => /^[a-z0-9.:\-]+$/.test(m.name)));
+  } finally { await mo.stop(); }
+});
+
+test('installer reports Ollama errors, unreachable server and supports cancel', async () => {
+  const bad = new MockOllama({ pullFails: true }); await bad.start();
+  try { const ins = new ModelInstaller(() => bad.url); ins.start('qwen3:4b'); await until(() => ins.status().state !== 'pulling'); assert.equal(ins.status().state, 'error'); assert.match(ins.status().error!, /does not exist/); } finally { await bad.stop(); }
+  const off = new ModelInstaller(() => 'http://127.0.0.1:9'); off.start('qwen3:4b'); await until(() => off.status().state !== 'pulling'); assert.match(off.status().error!, /Cannot reach Ollama/);
+  const slow = new MockOllama({ models: [], pullIntervalMs: 500 }); await slow.start();
+  try { const ins = new ModelInstaller(() => slow.url); ins.start('qwen3:4b'); await new Promise((r) => setTimeout(r, 100)); assert.equal(ins.cancel(), true); await until(() => ins.status().state !== 'pulling'); assert.equal(ins.status().state, 'cancelled'); assert.equal(ins.cancel(), false); } finally { await slow.stop(); }
+});

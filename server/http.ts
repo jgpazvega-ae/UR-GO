@@ -81,6 +81,15 @@ export function createHttpServer(core: UrGoCore): http.Server {
       if (m === 'PUT' && p === '/api/config') { const errs = core.applyConfig(await readBody(req, 65536), 'api'); return errs.length ? json({ errors: errs }, 400) : json(core.cfg.redacted()); }
       if (m === 'GET' && p === '/api/ai/status') return json(await core.aiStatus());
       if (m === 'POST' && p === '/api/ai/test') { const s = await core.aiStatus(); return json({ ok: s.health.reachable && !!s.selectedModel, ...s }); }
+      // Local AI provisioning: explicit, one model at a time, allowlisted names only (touches the Ollama server, never the robot).
+      if (m === 'GET' && p === '/api/ai/catalog') return json({ models: core.installer.catalog(), pull: core.installer.status() });
+      if (m === 'GET' && p === '/api/ai/pull') return json(core.installer.status());
+      if (m === 'POST' && p === '/api/ai/pull') {
+        const b = (await readBody(req, 4096)) as { model?: string }; const err = core.installer.start(String(b.model ?? ''));
+        core.audit.write('user', 'ai.model.pull', err ? 'denied' : 'ok', { model: String(b.model ?? '').slice(0, 64) });
+        return err ? json({ error: err }, 400) : json(core.installer.status(), 202);
+      }
+      if (m === 'POST' && p === '/api/ai/pull/cancel') return json({ cancelled: core.installer.cancel(), pull: core.installer.status() });
       if (m === 'GET' && p === '/api/suggestions') return json({ questions: core.suggestedQuestions((url.searchParams.get('lang') as 'en' | 'es') === 'es' ? 'es' : 'en') });
 
       if (m === 'POST' && p === '/api/chat') {

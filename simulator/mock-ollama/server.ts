@@ -7,6 +7,8 @@ export interface MockOllamaOptions {
   mode?: 'ok' | 'http500' | 'hang' | 'drop-mid-stream' | 'bad-json' | 'slow';
   embedDim?: number;
   embedFails?: boolean;
+  pullFails?: boolean;
+  pullIntervalMs?: number;
 }
 
 export class MockOllama {
@@ -32,6 +34,19 @@ export class MockOllama {
     const mode = this.opts.mode ?? 'ok'; const models = this.opts.models ?? ['qwen3:8b'];
     if (url === '/api/version') return this.json(res, 200, { version: '0.0.0-mock' });
     if (url === '/api/tags') return this.json(res, 200, { models: models.map((name) => ({ name, size: 1000, details: { parameter_size: '8B', family: name.split(':')[0], quantization_level: 'Q4_K_M' } })) });
+    if (url === '/api/pull') {
+      // NDJSON progress as documented for POST /api/pull; adds the model to the list when it completes.
+      if (this.opts.pullFails) return this.json(res, 500, { error: 'pull model manifest: file does not exist' });
+      res.writeHead(200, { 'content-type': 'application/x-ndjson' });
+      res.write(JSON.stringify({ status: 'pulling manifest' }) + '\n');
+      const total = 1000; let done = 0;
+      const t = setInterval(() => {
+        done += 250; res.write(JSON.stringify({ status: 'pulling abc123', digest: 'sha256:abc123', total, completed: done }) + '\n');
+        if (done >= total) { clearInterval(t); this.opts.models = [...(this.opts.models ?? []), body.model ?? body.name]; res.write(JSON.stringify({ status: 'success' }) + '\n'); res.end(); }
+      }, this.opts.pullIntervalMs ?? 20);
+      res.on('close', () => clearInterval(t));
+      return;
+    }
     if (url === '/api/show') return this.json(res, 200, { capabilities: ['completion', 'tools', 'thinking'] });
     if (url === '/api/embed') {
       if (this.opts.embedFails) return this.json(res, 404, { error: 'model not found' });

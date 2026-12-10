@@ -61,4 +61,15 @@ public class ViewsAndPanelTest {
         for (javax.swing.JComponent c : sources) assertTrue("keyboard source must be JButton/JLabel/JTextField: " + c, c instanceof javax.swing.JButton || c instanceof javax.swing.JLabel || c instanceof javax.swing.JTextField);
         assertTrue(titles.contains("Ask UR GO"));
     }
+
+    @Test public void aiSetupPanelShowsCatalogProgressAndDisablesButtonsWhileDownloading() {
+        AiSetupPanel p = new AiSetupPanel(new UrGoClient("http://127.0.0.1:9", ""));
+        p.show(com.urgo.client.MiniJson.parse("{\"models\":[{\"name\":\"qwen3:4b\",\"label\":\"Qwen3 4B\",\"approxDownloadGB\":2.5}],\"pull\":{\"state\":\"idle\",\"message\":\"No download in progress.\"}}"));
+        java.util.List<javax.swing.JButton> bs = new java.util.ArrayList<javax.swing.JButton>(); collect(p, bs);
+        int dl = 0; for (javax.swing.JButton b : bs) if (b.getText().startsWith("Download: Qwen3 4B")) { dl++; assertTrue(b.isEnabled()); }
+        assertEquals(1, dl);
+        p.show(com.urgo.client.MiniJson.parse("{\"state\":\"pulling\",\"model\":\"qwen3:4b\",\"message\":\"pulling abc\",\"percent\":42}"));
+        for (javax.swing.JButton b : bs) if (b.getText().startsWith("Download:")) assertFalse(b.isEnabled());
+        p.stop();
+    }
 }

@@ -28,6 +28,7 @@ public class UrGoPanel extends JPanel {
     private final UrGoClient client;
     private final TextEntry textEntry;
     private final JLabel header = new JLabel("UR GO - connecting…");
+    private AiSetupPanel aiSetup;
     private final JTextArea transcript = area(BASE);
     private final JLabel inputPreview = new JLabel(" ");
     private final JButton send = btn("Send");
@@ -54,14 +55,16 @@ public class UrGoPanel extends JPanel {
 
         final TabView tabs = new TabView(BASE);
         tabs.addTab("Chat", chatTab());
-        addView(tabs, "Robot status", "context", new Fmt() { public String f(Object j) { return Views.status(j); } });
+        addView(tabs, "Status", "context", new Fmt() { public String f(Object j) { return Views.status(j); } });
         addView(tabs, "Live", "context", new Fmt() { public String f(Object j) { return Views.live(j); } });
         addView(tabs, "Program", "program/analysis", new Fmt() { public String f(Object j) { return Views.program(j); } });
         addView(tabs, "Installation", "installation/review", new Fmt() { public String f(Object j) { return Views.installation(j); } });
         addView(tabs, "Prot. stop", "protective-stop/report", new Fmt() { public String f(Object j) { return Views.protectiveStop(j); } });
-        addView(tabs, "Optimization", "program/analysis", new Fmt() { public String f(Object j) { return Views.program(j); } });
+        addView(tabs, "Optimize", "program/analysis", new Fmt() { public String f(Object j) { return Views.program(j); } });
+        final AiSetupPanel aiSetupPanel = new AiSetupPanel(client); this.aiSetup = aiSetupPanel;
+        tabs.addTab("AI", aiSetupPanel);
         tabs.addTab("Settings", settingsTab());
-        tabs.setListener(new TabView.Listener() { public void selected(Component c) { refreshCurrent(c); } });
+        tabs.setListener(new TabView.Listener() { public void selected(Component c) { if (c == aiSetupPanel) aiSetupPanel.onShow(); else aiSetupPanel.stop(); refreshCurrent(c); } });
         add(tabs, BorderLayout.CENTER);
         append("UR GO: I am your local technical assistant. I am read-only: I do not control the robot or any safety function.\n\n");
     }
@@ -272,7 +275,7 @@ public class UrGoPanel extends JPanel {
         poll.start();
     }
 
-    public void stopPolling() { if (poll != null) { poll.stop(); poll = null; } }
+    public void stopPolling() { if (aiSetup != null) aiSetup.stop(); if (poll != null) { poll.stop(); poll = null; } }
 
     private void refreshHeader() {
         async(new Callable<Object>() { public Object call() throws Exception { return client.status(); } }, new Sink() {

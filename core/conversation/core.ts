@@ -2,6 +2,7 @@ import * as path from 'path';
 import * as crypto from 'crypto';
 import { ConfigStore, UrGoConfig, DEFAULT_CONFIG } from '../../shared/configuration/config';
 import { OllamaProvider, OllamaError } from '../../ai/providers/ollama/client';
+import { ModelInstaller } from '../../ai/model-manager/installer';
 import { ModelManager, ModelResolution } from '../../ai/model-manager/manager';
 import { buildSystemPrompt, detectLanguage, Lang, SUGGESTED_QUESTIONS } from '../../ai/prompts/system';
 import { UrRobotConnector } from '../../robot/communication/connector';
@@ -36,6 +37,7 @@ export class UrGoCore {
   readonly cfg: ConfigStore;
   readonly audit: AuditLog;
   readonly provider: OllamaProvider;
+  readonly installer: ModelInstaller;
   readonly models: ModelManager;
   readonly connector: RobotConnector;
   readonly monitor: MonitoringEngine;
@@ -52,6 +54,7 @@ export class UrGoCore {
     this.audit = opts.audit ?? new AuditLog(path.join(dd, 'audit.log'));
     this.provider = new OllamaProvider(() => ({ endpoint: this.get().ai.endpoint, connectTimeoutMs: this.get().ai.connectTimeoutMs, requestTimeoutMs: this.get().ai.requestTimeoutMs, maxRetries: this.get().ai.maxRetries }));
     this.models = new ModelManager(this.provider, () => this.get());
+    this.installer = new ModelInstaller(() => this.get().ai.endpoint, () => { this.resolution = null; this.audit.write('user', 'ai.model.installed', 'ok', { model: this.installer.status().model }); });
     this.connector = opts.connector ?? new UrRobotConnector(() => this.get());
     this.monitor = new MonitoringEngine(this.connector, () => this.get());
     this.kb = new KnowledgeBase(new VectorStore(path.join(dd, 'knowledge', 'store.json')), this.provider, () => this.get().ai.embeddingModel);
