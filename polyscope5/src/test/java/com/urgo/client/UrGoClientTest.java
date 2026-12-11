@@ -64,4 +64,34 @@ public class UrGoClientTest {
         c.chat("segunda", ev -> { });
         assertTrue("second turn reuses the conversation id", lastBody.get().contains("\"conversationId\":\"c-test\""));
     }
+
+    @Test public void discoverFindsACoreByUdpAndIgnoresStrangers() throws Exception {
+        final java.net.DatagramSocket srv = new java.net.DatagramSocket(0, java.net.InetAddress.getByName("127.0.0.1"));
+        final int port = srv.getLocalPort();
+        Thread t = new Thread(() -> { try {
+            byte[] b = new byte[100]; java.net.DatagramPacket p = new java.net.DatagramPacket(b, b.length); srv.receive(p);
+            assertEquals("URGO-DISCOVER?1", new String(p.getData(), 0, p.getLength(), "UTF-8"));
+            byte[] junk = "{\"product\":\"Other\",\"port\":1}".getBytes("UTF-8"); srv.send(new java.net.DatagramPacket(junk, junk.length, p.getSocketAddress()));
+            byte[] ok = "{\"product\":\"UR GO\",\"version\":\"0.1.0\",\"port\":8765,\"name\":\"box\"}".getBytes("UTF-8"); srv.send(new java.net.DatagramPacket(ok, ok.length, p.getSocketAddress()));
+        } catch (Exception e) { throw new RuntimeException(e); } });
+        t.start();
+        try { assertEquals("http://127.0.0.1:8765", UrGoClient.discover(3000, port, Arrays.asList("127.0.0.1"))); } finally { srv.close(); }
+        assertNull(UrGoClient.discover(300, 9, Arrays.asList("127.0.0.1")));
+        assertTrue(UrGoClient.broadcastTargets().contains("255.255.255.255"));
+    }
+
+    @Test public void pairStoresTheTokenAndValidatesTheCode() throws Exception {
+        server.createContext("/api/pair", ex -> {
+            ByteArrayOutputStream bo = new ByteArrayOutputStream(); byte[] buf = new byte[256]; int n; while ((n = ex.getRequestBody().read(buf)) > 0) bo.write(buf, 0, n);
+            lastAuth.set(ex.getRequestHeaders().getFirst("Authorization"));
+            boolean good = bo.toString("UTF-8").contains("123456");
+            byte[] b = (good ? "{\"token\":\"S3CRET\"}" : "{\"error\":\"wrong code (4 attempts left)\"}").getBytes("UTF-8");
+            ex.sendResponseHeaders(good ? 200 : 403, b.length); ex.getResponseBody().write(b); ex.close(); });
+        UrGoClient c = new UrGoClient(base, "old-token");
+        try { c.pair("12"); fail(); } catch (IOException e) { assertTrue(e.getMessage().contains("6 digits")); }
+        try { c.pair("999999"); fail(); } catch (IOException e) { assertTrue(e.getMessage(), e.getMessage().contains("wrong code")); }
+        assertNull("the pairing request never carries a token", lastAuth.get());
+        c.pair(" 123456 ");
+        c.status(); assertEquals("Bearer S3CRET", lastAuth.get());
+    }
 }

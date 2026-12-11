@@ -94,3 +94,53 @@ class HttpTests(unittest.TestCase):
         c, b = self.req("GET", "/api/token"); self.assertEqual(json.loads(b)["token"], "tok")
 
 if __name__ == "__main__": unittest.main()
+
+
+class DiscoveryAndPacksTests(unittest.TestCase):
+    def mk(self, connect, run=None):
+        return W.Wizard(root=tempfile.mkdtemp(), run=run or fake_run([]), connect=connect)
+
+    def test_discovery_scans_own_subnet_only_and_ranks_universal_robots_first(self):
+        seen = []
+        def connect(h, p, t=2.0):
+            seen.append((h, p))
+            if h == "192.168.0.100": return {"ok": True, "ms": 1, "greeting": "Connected: Universal Robots Dashboard Server"}
+            if h == "192.168.0.7": return {"ok": True, "ms": 1, "greeting": "some other service"}
+            return {"ok": False}
+        r = self.mk(connect).discover_robots()
+        self.assertEqual([x["ip"] for x in r["robots"]], ["192.168.0.100", "192.168.0.7"]); self.assertTrue(r["robots"][0]["isUniversalRobots"]); self.assertFalse(r["robots"][1]["isUniversalRobots"])
+        self.assertEqual(r["scanned"], 253); self.assertTrue(all(p == 29999 for _, p in seen)); self.assertNotIn("192.168.0.50", [h for h, _ in seen])   # own address skipped
+        self.assertTrue(all(h.startswith("192.168.0.") for h, _ in seen))
+
+    def test_regenerate_token_changes_it_and_keeps_mode(self):
+        w = self.mk(lambda *a, **k: {"ok": True}); w.env_file.parent.mkdir(parents=True); w.env_file.write_text("UR_GO_TOKEN=old\nOTHER=1\n")
+        r = w.regenerate_token(); new = w.read_kv(w.env_file)["UR_GO_TOKEN"]
+        self.assertTrue(r["ok"]); self.assertNotEqual(new, "old"); self.assertGreaterEqual(len(new), 24); self.assertEqual(w.read_kv(w.env_file)["OTHER"], "1")
+
+    def test_usb_pack_detected_and_import_only_for_detected_packs(self):
+        root = tempfile.mkdtemp(); mp = Path(root + "/media/usb1"); (mp / "ur-go-models" / "manifests").mkdir(parents=True); (mp / "ur-go-models" / "blobs").mkdir(); (mp / "ur-go-models" / "blobs" / "sha256-abc").write_bytes(b"x" * 10)
+        (mp / "ur-go-models" / "manifests" / "m").write_text("{}")
+        lsblk = json.dumps({"blockdevices": [{"name": "sdb", "rm": True, "children": [{"name": "sdb1", "fstype": "vfat", "mountpoint": "/media/usb1", "rm": True, "label": "MODELS", "path": "/dev/sdb1"}]}]})
+        calls = []
+        def run(a, timeout=60):
+            calls.append(a); return NS(returncode=0, stdout=lsblk if a[0] == "lsblk" else "", stderr="")
+        w = W.Wizard(root=root, run=run, connect=lambda *a, **k: {"ok": False}); packs = w.scan_usb()
+        self.assertEqual(len(packs), 1); self.assertEqual(packs[0]["sizeBytes"], 10)
+        with self.assertRaises(ValueError): w.start_model_import("/etc")
+        w.start_model_import(packs[0]["pack"])
+        for _ in range(50):
+            if w.jobs["models"]["state"] != "running": break
+            time.sleep(0.05)
+        self.assertEqual(w.jobs["models"]["state"], "done"); self.assertTrue((Path(root + W.Wizard.OLLAMA_MODELS) / "blobs" / "sha256-abc").exists())
+
+    def test_make_model_pack_copies_only_needed_blobs(self):
+        import make_model_pack as mmp
+        src = Path(tempfile.mkdtemp()); (src / "blobs").mkdir(); (src / "manifests/registry.ollama.ai/library/qwen3").mkdir(parents=True)
+        for d in ("aaa", "bbb", "zzz"): (src / "blobs" / f"sha256-{d}").write_bytes(d.encode())
+        (src / "manifests/registry.ollama.ai/library/qwen3/4b").write_text(json.dumps({"config": {"digest": "sha256:aaa"}, "layers": [{"digest": "sha256:bbb"}]}))
+        out = Path(tempfile.mkdtemp()) / "ur-go-models"; self.assertEqual(mmp.pack(src, out, ["qwen3:4b"]), 2)
+        self.assertEqual(sorted(p.name for p in (out / "blobs").iterdir()), ["sha256-aaa", "sha256-bbb"])
+        with self.assertRaises(SystemExit): mmp.pack(src, out, ["nope:1b"])
+
+
+import time

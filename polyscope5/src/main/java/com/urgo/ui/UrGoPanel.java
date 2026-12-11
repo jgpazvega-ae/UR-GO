@@ -222,6 +222,22 @@ public class UrGoPanel extends JPanel {
                 });
             }
         });
+        JButton find = btn("Find UR GO box on the network");
+        find.addActionListener(new java.awt.event.ActionListener() { public void actionPerformed(java.awt.event.ActionEvent e) { info.setText("Searching…"); discoverNow(info, url); } });
+        JButton pair = btn("Pair with box (6-digit code)…");
+        pair.addActionListener(new java.awt.event.ActionListener() {
+            public void actionPerformed(java.awt.event.ActionEvent e) {
+                textEntry.request(pair, "Code shown on the UR GO box (Summary > Pair)", "", new TextEntry.Callback() {
+                    public void onText(final String code) {
+                        if (code == null) return;
+                        async(new Callable<Object>() { public Object call() throws Exception { client.pair(code); return Boolean.TRUE; } }, new Sink() {
+                            public void ok(Object r) { info.setText("Paired. Access token saved."); refreshHeader(); }
+                            public void fail(String m) { info.setText("FAILED: " + m); }
+                        });
+                    }
+                });
+            }
+        });
         JButton pickModel = btn("Select Qwen model…");
         pickModel.addActionListener(new java.awt.event.ActionListener() {
             public void actionPerformed(java.awt.event.ActionEvent e) {
@@ -246,10 +262,28 @@ public class UrGoPanel extends JPanel {
                 });
             }
         });
-        p.add(url); p.add(token); p.add(test); p.add(pickModel); p.add(info);
+        p.add(find); p.add(pair); p.add(url); p.add(token); p.add(test); p.add(pickModel); p.add(info);
         JPanel wrap = new JPanel(new BorderLayout());
         wrap.add(p, BorderLayout.NORTH);
         return wrap;
+    }
+
+    // ---------------- discovery ----------------
+    private volatile boolean autoDiscovered;
+
+    /** Looks for a UR GO box on the LAN (UDP broadcast); on success the Core URL is replaced. */
+    private void discoverNow(final JLabel info, final JButton urlButton) {
+        async(new Callable<Object>() { public Object call() throws Exception { return UrGoClient.discover(2500, UrGoClient.DISCOVERY_PORT, UrGoClient.broadcastTargets()); } }, new Sink() {
+            public void ok(Object r) {
+                if (r == null) { if (info != null) info.setText("No UR GO box answered. Check the cable/network, or type the URL."); return; }
+                client.setBaseUrl(String.valueOf(r));
+                if (urlListener != null) urlListener.onUrlChanged(client.getBaseUrl());
+                if (urlButton != null) urlButton.setText("Core URL: " + client.getBaseUrl());
+                if (info != null) info.setText("Found UR GO at " + r + ". If it asks for a token, use Pair with box.");
+                refreshHeader();
+            }
+            public void fail(String m) { if (info != null) info.setText("Search failed: " + m); }
+        });
     }
 
     // ---------------- status polling / async ----------------
@@ -280,7 +314,10 @@ public class UrGoPanel extends JPanel {
     private void refreshHeader() {
         async(new Callable<Object>() { public Object call() throws Exception { return client.status(); } }, new Sink() {
             public void ok(Object r) { header.setText(Views.header(r)); }
-            public void fail(String m) { header.setText("UR GO Core unreachable - " + m); }
+            public void fail(String m) {
+                header.setText("UR GO Core unreachable - " + m);
+                if (!autoDiscovered) { autoDiscovered = true; discoverNow(null, null); }   // once: the box may simply be at another address
+            }
         });
     }
 }

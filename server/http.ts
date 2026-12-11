@@ -8,6 +8,7 @@ import { reportToText } from '../core/diagnostics/protective-stop';
 import { detectLanguage } from '../ai/prompts/system';
 import { safeId } from '../core/security/policy';
 import { RtdeSample } from '../shared/models/robot';
+import { Pairing } from './pairing';
 
 export const CORE_VERSION = '0.1.0';
 const WEB_DIR = ((): string => { const a = path.join(__dirname, 'web'); return fs.existsSync(a) ? a : path.join(__dirname, '..', '..', 'server', 'web'); })();
@@ -40,6 +41,7 @@ function liveView(core: UrGoCore, seconds: number) {
 }
 
 export function createHttpServer(core: UrGoCore): http.Server {
+  const pairing = new Pairing(() => core.get().server.authToken);
   return http.createServer(async (req, res) => {
     const cfg = core.get();
     const url = new URL(req.url ?? '/', 'http://x');
@@ -59,14 +61,23 @@ export function createHttpServer(core: UrGoCore): http.Server {
       if (cfg.server.host === '0.0.0.0' || cfg.server.host === '::') okHosts.add(hostName); // listening on all interfaces: Host cannot be pinned (token is the control)
       if (!okHosts.has(hostName)) return send(res, 403, { error: 'host not allowed' }, cors);
       if (origin && !cfg.server.corsOrigins.includes(origin) && new URL(origin).host !== req.headers.host) return send(res, 403, { error: 'cross-origin request refused' }, cors);
+      const m0 = req.method ?? 'GET';
       const hasBody = req.headers['transfer-encoding'] !== undefined || Number(req.headers['content-length'] ?? 0) > 0;
       if ((req.method === 'POST' || req.method === 'PUT') && hasBody && !/^application\/json\b/i.test(String(req.headers['content-type'] ?? ''))) return send(res, 415, { error: 'Content-Type must be application/json' }, cors);
+      // Unauthenticated by design, protected by a one-time code shown on the box: the URCap sends the 6-digit code and receives the token.
+      if (m0 === 'GET' && p === '/api/hello') return send(res, 200, { product: 'UR GO', version: CORE_VERSION, authRequired: !!cfg.server.authToken, pairing: pairing.active() }, cors);
+      if (m0 === 'POST' && p === '/api/pair') {
+        const b = (await readBody(req, 1024)) as { code?: unknown }; const r = pairing.redeem(b.code);
+        core.audit.write('anonymous', 'api.pair', r.ok ? 'ok' : 'denied', {});
+        return send(res, r.ok ? 200 : (r.retryAfterMs ? 429 : 403), r.ok ? { token: r.token } : { error: r.error, retryAfterMs: r.retryAfterMs }, cors);
+      }
       if (cfg.server.authToken) {
         const h = req.headers.authorization ?? '';
         if (!h.startsWith('Bearer ') || !tokenOk(h.slice(7), cfg.server.authToken)) { core.audit.write('anonymous', 'api.auth', 'denied', { path: p }); return send(res, 401, { error: 'unauthorized' }, cors); }
       }
       const bodyLimit = cfg.security.maxImportBytes + 65536;
       const m = req.method ?? 'GET';
+      if (m === 'POST' && p === '/api/pair/start') { const r = pairing.start(); core.audit.write('user', 'api.pair.start', 'ok', {}); return send(res, 200, r, cors); }
       const json = (b: unknown, s = 200) => send(res, s, b, cors);
 
       if (m === 'GET' && p === '/api/status') {

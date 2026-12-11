@@ -69,3 +69,10 @@ open Ollama to the controller's address only (a second firewall rule + `OLLAMA_H
 | Autoinstall `late-commands` (mount the seed by label, enable first-boot unit) | **Unverified**: if it fails, run Option B after install. |
 | `ur-go-core.service`, `ur-go-doctor` | Unit syntax checked; the same container was run against URSim 5.26 earlier. Not run under systemd here. |
 | Ollama official installer, NVIDIA driver step, model auto-pick | Unverified (no internet/GPU in the dev environment). |
+
+## Pairing, discovery and offline models
+
+- **Pairing:** in the wizard, "Pair code" shows a one-time 6-digit code (10 min, single use, lockout after 5 wrong tries). In the PS5 URCap: Settings → "Find UR GO box on the network" then "Pair with box (6-digit code)…". The URCap stores the returned token; no token typing needed.
+- **Discovery:** Core answers a UDP broadcast on port 8766 (`URGO-DISCOVER?1`) with product/version/port/name only. The wizard's "Find robots" scans the local /24 for UR Dashboard (port 29999).
+- **Token rotation:** wizard → "Regenerate token".
+- **Offline models:** build a pack with `python3 appliance/wizard/make_model_pack.py <usb>/ur-go-models <models>` and plug the USB into the box; the wizard imports it.

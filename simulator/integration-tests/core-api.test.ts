@@ -190,3 +190,44 @@ test('primary stream is used on both platforms, disabled with port 0 (never touc
   const mk = (platform: 'polyscope5' | 'polyscopex', port: number) => { const c = structuredClone(DEFAULT_CONFIG); c.robot.platform = platform; c.robot.primaryPort = port; return new UrRobotConnector(() => c).status().primary; };
   assert.equal(mk('polyscopex', 30011)!.state, 'disconnected'); assert.deepEqual(mk('polyscope5', 0), { state: 'disabled' }); assert.equal(mk('polyscope5', 30011)!.state, 'disconnected');
 });
+
+import { Pairing } from '../../server/pairing';
+import { startDiscovery, DISCOVERY_QUERY } from '../../server/discovery';
+import * as dgram from 'dgram';
+
+test('pairing: code is one-time, brute force is limited, token only given for the right code', () => {
+  let t = 1000; const p = new Pairing(() => 'TOKEN', () => t);
+  assert.equal(p.redeem('123456').ok, false);                                  // nothing started
+  const { code } = p.start(); assert.match(code, /^\d{6}$/);
+  const wrong = code === '000000' ? '111111' : '000000';
+  assert.deepEqual(p.redeem(wrong), { ok: false, error: 'wrong code (4 attempts left)' });
+  assert.deepEqual(p.redeem(code), { ok: true, token: 'TOKEN' });
+  assert.equal(p.redeem(code).ok, false);                                       // single use
+  const c2 = p.start().code; for (let i = 0; i < 5; i++) p.redeem(c2 === '000000' ? '111111' : '000000');
+  const locked = p.redeem(c2); assert.equal(locked.ok, false); assert.ok((locked as any).retryAfterMs > 0);   // cancelled after 5 failures + cool-down
+  t += 31_000; const c3 = p.start().code; assert.equal(p.redeem(c3).ok, true);
+  const c4 = p.start(1000).code; t += 2000; assert.equal(p.redeem(c4).ok, false);   // expired
+});
+
+test('pairing over HTTP: /api/hello is open, /api/pair/start needs the token, /api/pair hands out the token for the right code only', async () => {
+  const s = await stack({ robot: false }); s.core.cfg.get().server.authToken = 'S3CRET';
+  try {
+    assert.equal((await (await fetch(s.base + '/api/hello')).json()).authRequired, true);
+    assert.equal((await fetch(s.base + '/api/pair/start', { method: 'POST' })).status, 401);
+    const start = await (await fetch(s.base + '/api/pair/start', { method: 'POST', headers: { authorization: 'Bearer S3CRET' } })).json();
+    const bad = await fetch(s.base + '/api/pair', { method: 'POST', body: JSON.stringify({ code: start.code === '000000' ? '111111' : '000000' }) }); assert.equal(bad.status, 403);
+    const ok = await fetch(s.base + '/api/pair', { method: 'POST', body: JSON.stringify({ code: start.code }) }); assert.equal(ok.status, 200); assert.equal((await ok.json()).token, 'S3CRET');
+    assert.equal((await fetch(s.base + '/api/pair', { method: 'POST', body: JSON.stringify({ code: start.code }) })).status, 403);   // used
+    assert.equal((await fetch(s.base + '/api/status')).status, 401);                                                                   // everything else still needs the token
+  } finally { await s.close(); }
+});
+
+test('LAN discovery answers the query with product/port only and ignores anything else', async () => {
+  const srv = await startDiscovery({ port: 0, httpPort: 8765, version: '9.9.9', address: '127.0.0.1' });
+  const port = (srv.address() as any).port; const cli = dgram.createSocket('udp4');
+  try {
+    const got = new Promise<any>((res) => cli.once('message', (m) => res(JSON.parse(m.toString())))); cli.send(DISCOVERY_QUERY, port, '127.0.0.1');
+    const r = await got; assert.equal(r.product, 'UR GO'); assert.equal(r.port, 8765); assert.equal(r.version, '9.9.9'); assert.equal(Object.keys(r).sort().join(), 'name,port,product,version');
+    let extra = false; cli.once('message', () => { extra = true; }); cli.send('hello', port, '127.0.0.1'); cli.send('x'.repeat(200), port, '127.0.0.1'); await sleep(200); assert.equal(extra, false);
+  } finally { cli.close(); srv.close(); }
+});

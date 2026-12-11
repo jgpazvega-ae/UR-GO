@@ -59,6 +59,8 @@ export interface UrGoConfig {
     /** Optional shared token; when set, every /api request must carry `Authorization: Bearer <token>`. */
     authToken: string;
     corsOrigins: string[];
+    /** UDP port answering LAN discovery queries (0 = off). Only used when listening on a non-loopback address. */
+    discoveryPort: number;
   };
   security: {
     /** UR GO is READ-ONLY. This flag exists to document the mode; write operations are not implemented. */
@@ -103,7 +105,7 @@ export const DEFAULT_CONFIG: UrGoConfig = {
     reconnectMaxMs: 15000,
     declaredOrigin: 'auto',
   },
-  server: { host: '127.0.0.1', port: 8765, authToken: '', corsOrigins: [] },
+  server: { host: '127.0.0.1', port: 8765, authToken: '', corsOrigins: [], discoveryPort: 8766 },
   security: { mode: 'read-only', maxMessageChars: 8000, maxImportBytes: 2_000_000 },
   dataDir: '.ur-go-data',
   language: 'auto',

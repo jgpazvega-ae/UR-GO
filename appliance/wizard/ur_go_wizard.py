@@ -5,13 +5,14 @@ Shown full-screen by the kiosk browser on the box itself. Steps: network/IP, rob
 Python standard library only. Every command is run with an argument list (never a shell) after strict validation.
 The wizard never talks to the robot except for read-only reachability checks (ping, TCP connect, reading the Dashboard greeting).
 """
-import ipaddress, json, os, re, socket, subprocess, sys, threading, time, urllib.request
+import ipaddress, json, os, re, secrets, shutil, socket, subprocess, sys, threading, time, urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROBOT_PORTS = [(29999, "Dashboard (read-only queries)"), (30004, "RTDE (live data)"), (30011, "Primary interface, read-only (controller messages)")]
-CORE_PATHS = {("GET", "/api/status"), ("GET", "/api/ai/catalog"), ("GET", "/api/ai/pull"), ("POST", "/api/ai/pull"), ("POST", "/api/ai/pull/cancel")}
+CORE_PATHS = {("POST", "/api/pair/start"), ("GET", "/api/status"), ("GET", "/api/ai/catalog"), ("GET", "/api/ai/pull"), ("POST", "/api/ai/pull"), ("POST", "/api/ai/pull/cancel")}
 IFACE_RE = re.compile(r"^[A-Za-z0-9_.-]{1,15}$")
 HOST_RE = re.compile(r"^[A-Za-z0-9.-]{1,253}$")
 
@@ -175,6 +176,79 @@ class Wizard:
         r = self.run(["systemctl", "restart", "ur-go-core"], timeout=60)
         return {"ok": r.returncode == 0, "restart": (r.stderr or "")[:200]}
 
+    # ---- robot discovery (read-only: TCP connect to the Dashboard port and read its greeting)
+    def local_subnets(self):
+        nets = []
+        for i in self.state()["interfaces"]:
+            for a in i["ipv4"]:
+                ifc = ipaddress.ip_interface(a)
+                if ifc.network.prefixlen < 24: ifc = ipaddress.ip_interface(f"{ifc.ip}/24")   # never scan more than a /24 around our address
+                if ifc.network.prefixlen <= 30 and ifc.network not in [n[0] for n in nets]: nets.append((ifc.network, ifc.ip))
+        return nets
+
+    def discover_robots(self, max_hosts=512):
+        found, hosts = [], []
+        for net, me in self.local_subnets():
+            hosts += [str(h) for h in net.hosts() if h != me]
+        hosts = hosts[:max_hosts]
+        def probe(h):
+            r = self.connect(h, 29999, 0.5)
+            return {"ip": h, "isUniversalRobots": "Universal Robots" in r.get("greeting", "")} if r.get("ok") else None
+        with ThreadPoolExecutor(max_workers=64) as ex:
+            for r in ex.map(probe, hosts):
+                if r: found.append(r)
+        return {"scanned": len(hosts), "robots": sorted(found, key=lambda x: (not x["isUniversalRobots"], x["ip"]))}
+
+    # ---- access token
+    def regenerate_token(self):
+        self.write_kv(self.env_file, {"UR_GO_TOKEN": secrets.token_urlsafe(24)[:32]})
+        r = self.run(["systemctl", "restart", "ur-go-core"], timeout=60)
+        return {"ok": r.returncode == 0, "note": "Pendants must pair again (Summary > Pair)."}
+
+    # ---- offline model pack from a USB stick (folder "ur-go-models" with Ollama's manifests/ and blobs/)
+    OLLAMA_MODELS = "/usr/share/ollama/.ollama/models"
+
+    def scan_usb(self):
+        out = []
+        r = self.run(["lsblk", "-J", "-o", "NAME,FSTYPE,MOUNTPOINT,RM,LABEL,PATH"])
+        try: devs = json.loads(r.stdout or "{}").get("blockdevices", [])
+        except ValueError: devs = []
+        def walk(ds):
+            for d in ds:
+                yield d
+                yield from walk(d.get("children", []) or [])
+        for d in walk(devs):
+            if d.get("fstype") and str(d.get("rm")) in ("1", "True", "true") and re.match(r"^/dev/[A-Za-z0-9]+$", d.get("path", "") or ""):
+                mp = d.get("mountpoint")
+                if not mp:
+                    mp = f"/mnt/ur-go-usb-{d['name']}" if re.match(r"^[A-Za-z0-9]+$", d["name"]) else None
+                    if mp:
+                        self.p(mp).mkdir(parents=True, exist_ok=True)
+                        if self.run(["mount", "-o", "ro", d["path"], mp]).returncode != 0: continue
+                pack = self.p(mp) / "ur-go-models"
+                if (pack / "manifests").is_dir() and (pack / "blobs").is_dir():
+                    size = sum(f.stat().st_size for f in (pack / "blobs").iterdir() if f.is_file())
+                    out.append({"device": d["path"], "label": d.get("label") or "", "pack": str(pack), "sizeBytes": size})
+        return out
+
+    def start_model_import(self, pack):
+        allowed = {u["pack"] for u in self.scan_usb()}
+        if pack not in allowed: raise ValueError("not a detected model pack")
+        with self.lock:
+            j = self.jobs.get("models")
+            if j and j["state"] == "running": return j
+            job = {"state": "running", "log": "Copying models…", "started": time.time()}; self.jobs["models"] = job
+        threading.Thread(target=self._import_models, args=(job, pack), daemon=True).start(); return job
+
+    def _import_models(self, job, pack):
+        try:
+            dst = self.p(self.OLLAMA_MODELS); dst.mkdir(parents=True, exist_ok=True)
+            for sub in ("blobs", "manifests"):
+                shutil.copytree(Path(pack) / sub, dst / sub, dirs_exist_ok=True)
+            self.run(["chown", "-R", "ollama:ollama", str(dst)]); self.run(["systemctl", "restart", "ollama"])
+            job.update(state="done", log="Models imported. Open the AI step to see them.")
+        except Exception as e: job.update(state="error", log=str(e))
+
     # ---- AI engine (Ollama) installation job
     def start_ollama_install(self):
         with self.lock:
@@ -232,6 +306,8 @@ def make_handler(w, port):
                 if path == "/api/state": s = w.state(); s["internet"] = w.internet(); return self._send(200, s)
                 if path == "/api/token": return self._send(200, {"token": w.read_kv(w.env_file).get("UR_GO_TOKEN", "")})   # local console only (loopback listener)
                 if path == "/api/job/ollama": return self._send(200, w.jobs.get("ollama", {"state": "idle", "log": ""}))
+                if path == "/api/job/models": return self._send(200, w.jobs.get("models", {"state": "idle", "log": ""}))
+                if path == "/api/models/usb": return self._send(200, {"packs": w.scan_usb()})
                 if path.startswith("/core/"):
                     code, obj = w.core("GET", "/api/" + path[len("/core/"):]); return self._send(code, obj)
                 self._send(404, {"error": "not found"})
@@ -246,6 +322,9 @@ def make_handler(w, port):
                 if path == "/api/network": return self._send(200, w.apply_network(body))
                 if path == "/api/robot/test": return self._send(200, w.test_robot(body.get("ip", "")))
                 if path == "/api/robot/save": return self._send(200, w.save_robot(body))
+                if path == "/api/robot/discover": return self._send(200, w.discover_robots())
+                if path == "/api/token/regenerate": return self._send(200, w.regenerate_token())
+                if path == "/api/models/import": return self._send(202, w.start_model_import(str(body.get("pack", ""))))
                 if path == "/api/ollama/install": return self._send(202, w.start_ollama_install())
                 if path.startswith("/core/"):
                     code, obj = w.core("POST", "/api/" + path[len("/core/"):], body); return self._send(code, obj)
@@ -258,7 +337,7 @@ def make_handler(w, port):
 
 def main():
     port = int(os.environ.get("UR_GO_WIZARD_PORT", "8080"))
-    srv = ThreadingHTTPServer(("127.0.0.1", port), make_handler(Wizard(), port))   # loopback ONLY: setup is done from the box's own screen
+    srv = ThreadingHTTPServer(("127.0.0.1", port), make_handler(Wizard(root=os.environ.get("UR_GO_WIZARD_ROOT", "")), port))   # loopback ONLY: setup is done from the box's own screen
     print(f"UR GO wizard on http://127.0.0.1:{port}", flush=True)
     srv.serve_forever()
 

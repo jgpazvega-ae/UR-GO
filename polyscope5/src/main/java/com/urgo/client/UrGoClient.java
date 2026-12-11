@@ -13,7 +13,9 @@ import java.net.URL;
 import java.net.URLEncoder;
 import java.net.UnknownHostException;
 import java.nio.charset.Charset;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -103,6 +105,64 @@ public class UrGoClient {
         } finally {
             if (c != null) c.disconnect();
         }
+    }
+
+    // ---------------- LAN discovery and pairing (no typing of URL / token on the pendant) ----------------
+    public static final int DISCOVERY_PORT = 8766;
+
+    /** Broadcast addresses of the local IPv4 interfaces, plus the limited broadcast. */
+    public static List<String> broadcastTargets() {
+        List<String> t = new ArrayList<String>();
+        t.add("255.255.255.255");
+        try {
+            for (java.util.Enumeration<java.net.NetworkInterface> e = java.net.NetworkInterface.getNetworkInterfaces(); e != null && e.hasMoreElements(); ) {
+                java.net.NetworkInterface ni = e.nextElement();
+                if (!ni.isUp() || ni.isLoopback()) continue;
+                for (java.net.InterfaceAddress ia : ni.getInterfaceAddresses()) {
+                    if (ia.getBroadcast() != null && !t.contains(ia.getBroadcast().getHostAddress())) t.add(ia.getBroadcast().getHostAddress());
+                }
+            }
+        } catch (java.net.SocketException ignored) { }
+        return t;
+    }
+
+    /** Asks the LAN for a UR GO Core. Returns its base URL (http://ip:port) or null. The reply carries no secrets. */
+    public static String discover(int timeoutMs, int port, List<String> targets) throws IOException {
+        java.net.DatagramSocket s = new java.net.DatagramSocket();
+        try {
+            s.setBroadcast(true);
+            s.setSoTimeout(timeoutMs);
+            byte[] q = "URGO-DISCOVER?1".getBytes(UTF8);
+            for (String t : targets) {
+                try { s.send(new java.net.DatagramPacket(q, q.length, java.net.InetAddress.getByName(t), port)); } catch (IOException ignored) { }
+            }
+            long end = System.currentTimeMillis() + timeoutMs;
+            byte[] buf = new byte[512];
+            while (System.currentTimeMillis() < end) {
+                java.net.DatagramPacket p = new java.net.DatagramPacket(buf, buf.length);
+                try { s.receive(p); } catch (java.net.SocketTimeoutException e) { return null; }
+                Object j;
+                try { j = MiniJson.parse(new String(p.getData(), 0, p.getLength(), UTF8)); } catch (RuntimeException e) { continue; }
+                if (!"UR GO".equals(MiniJson.str(j, "product", ""))) continue;
+                int hp; try { hp = (int) Double.parseDouble(MiniJson.str(j, "port", "8765")); } catch (NumberFormatException e) { continue; }
+                if (hp < 1 || hp > 65535) continue;
+                return "http://" + p.getAddress().getHostAddress() + ":" + hp;
+            }
+            return null;
+        } finally { s.close(); }
+    }
+
+    /** Exchanges the 6-digit code shown on the UR GO box for the access token and stores it. */
+    public void pair(String code) throws IOException {
+        String c = code == null ? "" : code.trim();
+        if (!c.matches("\\d{6}")) throw new IOException("The pairing code has 6 digits.");
+        Map<String, Object> body = new LinkedHashMap<String, Object>();
+        body.put("code", c);
+        Object r;
+        String saved = token;
+        token = "";
+        try { r = post("pair", body); } finally { token = saved; }
+        setToken(MiniJson.str(r, "token", ""));
     }
 
     public Object get(String path) throws IOException { return request("GET", path, null); }
