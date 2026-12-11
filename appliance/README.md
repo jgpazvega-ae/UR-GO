@@ -16,6 +16,19 @@ installer plus a seed that configures everything unattended. Same result, securi
 | Model | Qwen3 size chosen from VRAM/RAM (`MODEL=auto`), plus `nomic-embed-text`. Needs internet **once**; more models later from the URCap's **AI** tab. |
 | Tools | `sudo ur-go-doctor` (health check), login banner with the Core URL. |
 
+## Option 0: bootable ISO with a graphical installer and setup wizard (built by GitHub Actions)
+The workflow `.github/workflows/build-iso.yml` builds `ur-go-appliance-<version>-amd64.iso` (Debian 12 based, ~1.5 GB): graphical installer,
+then on the box's own screen a **setup wizard** (EN/ES, touch friendly) with 4 steps:
+1. **Network**: pick the port, DHCP or fixed IP (writes netplan, updates the firewall subnet).
+2. **Robot**: enter the robot IP and press *Test connection*: ping + TCP checks of Dashboard 29999, RTDE 30004 and primary 30011, and confirms a Universal Robots controller answers (read-only checks only).
+3. **AI**: installs Ollama (needs internet once) and downloads a Qwen model with a progress bar.
+4. **Summary**: the Core URL and the access token to type into the URCap.
+
+Get the ISO: GitHub > Actions > *Build appliance ISO* > latest run > artifact `ur-go-appliance-iso` (or the draft release if the run was started with *release*). Write it to a USB stick
+(balenaEtcher, Rufus in DD mode, or `dd`), boot the target PC from it, choose **Graphical install** (or try it live), then reboot into the installed system.
+The wizard listens on **127.0.0.1 only** (it is used from the box's own screen); it never configures the robot.
+Limits: the NVIDIA proprietary driver is not on the image (CPU inference by default; add it later); Secure Boot must be off or the shim of Debian is used.
+
 ## Option A: unattended installer (new PC)
 1. Get the Core image tar from the release bundle (no Docker needed): `tar xzf ur-go-0.1.0.urcapx ur-go-core/ur-go-core.tar`
 2. Build the seed (needs `xorriso`, `openssl`; asks for a console password, stored only as a hash):
