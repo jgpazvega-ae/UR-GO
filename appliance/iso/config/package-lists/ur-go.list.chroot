@@ -1,0 +1,27 @@
+# Base tools
+sudo
+openssh-server
+ca-certificates
+curl
+jq
+pciutils
+usbutils
+iproute2
+iputils-ping
+netplan.io
+systemd-resolved
+ufw
+python3
+# Containers (UR GO Core runs in a container)
+docker.io
+# Graphical setup wizard: kiosk compositor + browser
+cage
+chromium
+fonts-dejavu-core
+# Hardware support commonly needed on industrial PCs
+firmware-linux-free
+firmware-linux-nonfree
+firmware-misc-nonfree
+firmware-realtek
+firmware-atheros
+firmware-iwlwifi

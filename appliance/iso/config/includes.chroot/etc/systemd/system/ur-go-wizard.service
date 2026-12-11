@@ -1,0 +1,11 @@
+[Unit]
+Description=UR GO setup wizard (loopback only, shown by the kiosk browser)
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/ur-go-appliance/wizard/ur_go_wizard.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,96 @@
+name: Build appliance ISO
+
+# Builds the bootable UR GO appliance image (Debian 12 live + graphical installer + setup wizard) on GitHub's runners.
+# - push to a claude/** branch touching appliance/**, or manual run: builds and uploads the ISO as a workflow artifact.
+# - manual run with "release" = true: also creates a DRAFT GitHub release with the ISO attached (publish it yourself after testing).
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['appliance/**', 'polyscopex/Dockerfile', 'core/**', 'server/**', 'robot/**', 'ai/**', 'knowledge/**', 'shared/**', '.github/workflows/build-iso.yml']
+  workflow_dispatch:
+    inputs:
+      release:
+        description: 'Create a draft release with the ISO attached'
+        type: boolean
+        default: false
+      version:
+        description: 'Image version'
+        default: '0.1.0'
+
+permissions:
+  contents: read
+
+jobs:
+  iso:
+    name: Build ISO
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: echo "version=${{ github.event.inputs.version || '0.1.0' }}" >> "$GITHUB_OUTPUT"
+      - name: Wizard unit tests
+        run: python3 -m unittest -v test_wizard
+        working-directory: appliance/wizard
+      - name: Shellcheck
+        run: shellcheck -x -S warning appliance/provision.sh appliance/make-installer-seed.sh appliance/iso/build.sh appliance/files/ur-go-doctor
+      - name: Build the UR GO Core image
+        run: |
+          docker build -f polyscopex/Dockerfile -t ur-go-core:${{ steps.v.outputs.version }} .
+          docker save ur-go-core:${{ steps.v.outputs.version }} -o "$RUNNER_TEMP/ur-go-core.tar"
+      - name: Build ISO (Debian bookworm container, privileged)
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          docker run --rm --privileged -v "$GITHUB_WORKSPACE:/src:ro" -v "$RUNNER_TEMP:/work" debian:bookworm \
+            /src/appliance/iso/build.sh /work/ur-go-core.tar /work/out "${{ steps.v.outputs.version }}"
+          ls -la "$RUNNER_TEMP/out"
+      - name: Upload ISO artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ur-go-appliance-iso
+          path: |
+            ${{ runner.temp }}/out/*.iso
+            ${{ runner.temp }}/out/SHA256SUMS
+            ${{ runner.temp }}/out/build.log
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+      - name: Boot smoke test (QEMU, software emulation)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 xorriso
+          ISO=$(ls "$RUNNER_TEMP"/out/*.iso)
+          mkdir -p "$RUNNER_TEMP/k" && xorriso -osirrox on -indev "$ISO" -extract /live "$RUNNER_TEMP/k" >/dev/null 2>&1
+          timeout 900 qemu-system-x86_64 -m 3072 -smp 2 -display none -serial "file:$RUNNER_TEMP/serial.log" -cdrom "$ISO" \
+            -kernel "$RUNNER_TEMP/k/vmlinuz" -initrd "$RUNNER_TEMP/k/initrd.img" \
+            -append "boot=live components noautologin console=ttyS0 live-media=/dev/sr0" -no-reboot &
+          QPID=$!
+          for i in $(seq 1 85); do
+            if grep -q "UR GO setup wizard" "$RUNNER_TEMP/serial.log" 2>/dev/null; then echo "wizard service started"; kill $QPID; exit 0; fi
+            sleep 10
+          done
+          tail -60 "$RUNNER_TEMP/serial.log" || true; kill $QPID || true; echo "wizard did not start within the time limit"; exit 1
+      - name: Upload boot log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: boot-serial-log, path: '${{ runner.temp }}/serial.log', if-no-files-found: ignore }
+
+  release:
+    name: Draft release
+    needs: iso
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.release == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: ur-go-appliance-iso, path: out }
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="${{ needs.iso.outputs.version }}"
+          gh release create "appliance-v$V" --repo "${{ github.repository }}" --draft --title "UR GO appliance image $V" \
+            --notes "Bootable installer for the UR GO AI box (Debian 12 based). Untested on real hardware: see appliance/README.md. Verify with SHA256SUMS." \
+            out/*.iso out/SHA256SUMS

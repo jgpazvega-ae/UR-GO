@@ -9,16 +9,17 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-CONFIG=""; DRY=0
+CONFIG=""; DRY=0; FW_ONLY=0
 while [ $# -gt 0 ]; do case "$1" in
   --config) CONFIG="$2"; shift 2;;
   --dry-run) DRY=1; shift;;
+  --firewall-only) FW_ONLY=1; shift;;
   -h|--help) sed -n 2,9p "$0"; exit 0;;
   *) echo "unknown option: $1" >&2; exit 2;;
 esac; done
 
 # Defaults (overridden by the config file)
-ROBOT_IP=""; ROBOT_SUBNET=""; ADMIN_SUBNET=""; PLATFORM="polyscope5"; MODEL="auto"; SSH_PORT=22
+ROBOT_IP=""; ROBOT_SUBNET=""; ADMIN_SUBNET=""; PLATFORM="polyscope5"; MODEL="auto"; SSH_PORT=22; OFFLINE=0
 # shellcheck disable=SC1090
 [ -n "$CONFIG" ] && . "$CONFIG"
 
@@ -29,6 +30,8 @@ run()  { if [ "$DRY" = 1 ]; then printf '[dry-run] %s\n' "$*"; else "$@"; fi; }
 fail() { printf '[ur-go-provision] ERROR: %s\n' "$*" >&2; exit 1; }
 
 validate() {
+  # Offline (ISO first boot): placeholders until the setup wizard stores the real robot address.
+  if [ "$OFFLINE" = 1 ]; then [ -n "$ROBOT_IP" ] || ROBOT_IP="192.168.0.100"; [ -n "$ROBOT_SUBNET" ] || ROBOT_SUBNET="192.168.0.0/24"; fi
   [ -n "$ROBOT_IP" ] || fail "ROBOT_IP is required (the robot controller's address)."
   [[ "$ROBOT_IP" =~ ^[A-Za-z0-9._-]+$ ]] || fail "ROBOT_IP has invalid characters."
   [[ "$ROBOT_SUBNET" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}/[0-9]{1,2}$ ]] || fail "ROBOT_SUBNET must be CIDR, e.g. 192.168.0.0/24 (the network that may reach the Core)."
@@ -147,15 +150,14 @@ EOT
 
 NEED_REBOOT=0; IMAGE_VERSION="0.1.0"
 validate
+if [ "$FW_ONLY" = 1 ]; then configure_firewall; exit 0; fi
 [ "$DRY" = 1 ] || [ "$(id -u)" = 0 ] || fail "run as root (sudo)."
-install_packages
-install_gpu_driver
-install_ollama
+if [ "$OFFLINE" = 1 ]; then log "Offline mode: packages are preinstalled; Ollama and models are installed from the setup wizard."; else install_packages; install_gpu_driver; install_ollama; fi
 load_core_image
 write_core_config
 install_core_service
 configure_firewall
-pull_models
+[ "$OFFLINE" = 1 ] || pull_models
 write_motd
 run install -d "$DATA_DIR"
 [ "$DRY" = 1 ] || touch "$DATA_DIR/provisioned"

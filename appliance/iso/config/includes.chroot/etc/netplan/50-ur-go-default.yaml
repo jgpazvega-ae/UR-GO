@@ -1,0 +1,8 @@
+# Default: DHCP on every wired port until the setup wizard writes /etc/netplan/60-ur-go.yaml.
+network:
+  version: 2
+  renderer: networkd
+  ethernets:
+    all-wired:
+      match: {name: "e*"}
+      dhcp4: true

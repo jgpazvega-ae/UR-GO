@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>UR GO Setup</title>
+<style>
+:root{--ink:#16222b;--mut:#5c6b76;--bg:#eef2f5;--card:#fff;--ur:#00a0e0;--ok:#1a7f3c;--bad:#b3261e;--warn:#9a6700}
+*{box-sizing:border-box}body{margin:0;font:20px/1.4 system-ui,Segoe UI,Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+header{display:flex;align-items:center;gap:16px;padding:14px 24px;background:#16222b;color:#fff}header b{font-size:28px;color:var(--ur)}header span{opacity:.8}header .sp{flex:1}
+nav{display:flex;gap:8px;padding:12px 24px;flex-wrap:wrap}nav button{flex:1;min-width:150px}
+button{font:inherit;padding:14px 18px;border:2px solid var(--ur);background:#fff;color:var(--ink);border-radius:10px;cursor:pointer}button.primary{background:var(--ur);color:#fff;font-weight:600}button.on{background:#d9f1fb}button:disabled{opacity:.5}
+main{padding:8px 24px 40px;max-width:980px;margin:auto}.card{background:var(--card);border-radius:14px;padding:20px;margin:12px 0;box-shadow:0 1px 3px #0002}
+label{display:block;margin:12px 0 4px;color:var(--mut);font-size:17px}input,select{font:inherit;padding:12px;width:100%;border:2px solid #b8c4cc;border-radius:8px}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}.row>*{flex:1}.row>button{flex:0 0 auto}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}table{width:100%;border-collapse:collapse}td{padding:8px 6px;border-bottom:1px solid #e3e9ee;vertical-align:top}
+pre{background:#f3f6f8;padding:10px;border-radius:8px;white-space:pre-wrap;word-break:break-word;font-size:16px;max-height:200px;overflow:auto}
+.bar{height:26px;background:#dfe7ec;border-radius:13px;overflow:hidden}.bar>div{height:100%;background:var(--ur);width:0}
+.big{font-size:30px;font-family:ui-monospace,monospace;word-break:break-all}
+</style></head><body>
+<header><b>UR GO</b><span id="t_title"></span><span class="sp"></span><button id="lang"></button></header>
+<nav id="nav"></nav><main id="main"></main>
+<script>
+const $=(s)=>document.querySelector(s);let lang=localStorage.getItem('lang')||'en';let step=0;let ST={};
+const T={en:{title:'Appliance setup',steps:['1 Network','2 Robot','3 AI','4 Summary'],iface:'Network port',mode:'Addressing',dhcp:'Automatic (DHCP)',stat:'Fixed IP (recommended)',addr:'IP address / prefix (e.g. 192.168.0.50/24)',gw:'Gateway (optional)',dns:'DNS (optional, comma separated)',apply:'Apply network settings',applying:'Applying…',current:'Current addresses',
+ robotIp:'Robot IP address',plat:'Robot software',test:'Test connection',testing:'Testing…',save:'Save robot address',saved:'Saved. UR GO restarted.',ping:'Ping (optional, some networks block it)',reach:'Reachable',unreach:'Not reachable',isUR:'Universal Robots controller detected',notUR:'Dashboard did not identify a Universal Robots controller',
+ v_ok:'Communication with the robot is working.',v_partial:'The robot answers, but something is missing.',v_no_route:'No communication with the robot.',
+ engine:'AI engine (Ollama)',installed:'installed',notInstalled:'not installed',internet:'Internet access',needNet:'Internet is needed once to download the engine and models.',installEngine:'Install AI engine',models:'Download a model (Qwen)',cancel:'Cancel',idle:'No download in progress.',
+ url:'Core URL to enter in the robot URCap (Settings > Core URL)',token:'Access token (Settings > Access token)',show:'Show token',core:'UR GO Core service',next:'Next',back:'Back',yes:'yes',no:'no',errPrefix:'Error: '},
+ es:{title:'Configuración del equipo',steps:['1 Red','2 Robot','3 IA','4 Resumen'],iface:'Puerto de red',mode:'Direccionamiento',dhcp:'Automático (DHCP)',stat:'IP fija (recomendado)',addr:'Dirección IP / prefijo (ej. 192.168.0.50/24)',gw:'Puerta de enlace (opcional)',dns:'DNS (opcional, separados por coma)',apply:'Aplicar configuración de red',applying:'Aplicando…',current:'Direcciones actuales',
+ robotIp:'Dirección IP del robot',plat:'Software del robot',test:'Probar conexión',testing:'Probando…',save:'Guardar dirección del robot',saved:'Guardado. UR GO se reinició.',ping:'Ping (opcional, algunas redes lo bloquean)',reach:'Alcanzable',unreach:'No alcanzable',isUR:'Se detectó un controlador de Universal Robots',notUR:'El Dashboard no identificó un controlador de Universal Robots',
+ v_ok:'La comunicación con el robot funciona.',v_partial:'El robot responde, pero falta algo.',v_no_route:'No hay comunicación con el robot.',
+ engine:'Motor de IA (Ollama)',installed:'instalado',notInstalled:'no instalado',internet:'Acceso a internet',needNet:'Se necesita internet una vez para descargar el motor y los modelos.',installEngine:'Instalar motor de IA',models:'Descargar un modelo (Qwen)',cancel:'Cancelar',idle:'Sin descargas en curso.',
+ url:'URL del Core para el URCap del robot (Settings > Core URL)',token:'Token de acceso (Settings > Access token)',show:'Mostrar token',core:'Servicio UR GO Core',next:'Siguiente',back:'Atrás',yes:'sí',no:'no',errPrefix:'Error: '}};
+const t=(k)=>T[lang][k];
+function h(tag,attrs,...kids){const e=document.createElement(tag);for(const[k,v]of Object.entries(attrs||{})){if(k==='onclick')e.onclick=v;else if(k==='class')e.className=v;else if(v!==false&&v!==null&&v!==undefined)e.setAttribute(k,v)}for(const c of kids.flat())e.append(c instanceof Node?c:document.createTextNode(String(c)));return e}
+async function api(path,body){const o=body===undefined?{}:{method:'POST',headers:{'X-UR-GO-Wizard':'1','content-type':'application/json'},body:JSON.stringify(body)};const r=await fetch(path,o);let j={};try{j=await r.json()}catch{}if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j}
+function field(label,el){return h('div',{},h('label',{},label),el)}
+function nav(){const n=$('#nav');n.replaceChildren(...t('steps').map((s,i)=>h('button',{class:i===step?'on':'',onclick:()=>{step=i;render()}},s)))}
+async function render(){document.documentElement.lang=lang;$('#t_title').textContent=t('title');$('#lang').textContent=lang==='en'?'Español':'English';nav();ST=await api('/api/state').catch(()=>ST);const m=$('#main');m.replaceChildren();[sNet,sRobot,sAi,sSum][step](m)}
+function sNet(m){const ifs=ST.interfaces||[];const sel=h('select',{},ifs.map(i=>h('option',{value:i.name},`${i.name} (${i.state}) ${i.ipv4.join(', ')}`)));const mode=h('select',{},h('option',{value:'static'},t('stat')),h('option',{value:'dhcp'},t('dhcp')));
+ const a=h('input',{placeholder:'192.168.0.50/24'}),g=h('input',{placeholder:'192.168.0.1'}),d=h('input',{placeholder:'1.1.1.1'});const out=h('pre',{});
+ const cur=ifs.flatMap(i=>i.ipv4.map(x=>`${i.name}: ${x}`)).join('\n')||'-';
+ const box=h('div',{},field(t('addr'),a),field(t('gw'),g),field(t('dns'),d));mode.onchange=()=>{box.style.display=mode.value==='static'?'':'none'};
+ m.append(h('div',{class:'card'},h('label',{},t('current')),h('pre',{},cur),field(t('iface'),sel),field(t('mode'),mode),box,h('p',{},h('button',{class:'primary',onclick:async()=>{out.textContent=t('applying');try{await api('/api/network',{iface:sel.value,mode:mode.value,address:a.value.trim(),gateway:g.value.trim(),dns:d.value.trim()});out.textContent='OK';render()}catch(e){out.textContent=t('errPrefix')+e.message}}},t('apply'))),out),nav2())}
+function nav2(){return h('div',{class:'row'},step>0?h('button',{onclick:()=>{step--;render()}},t('back')):h('span'),step<3?h('button',{class:'primary',onclick:()=>{step++;render()}},t('next')):h('span'))}
+function sRobot(m){const ip=h('input',{value:ST.robotIp||'',placeholder:'192.168.0.100'});const pl=h('select',{},h('option',{value:'polyscope5'},'PolyScope 5'),h('option',{value:'polyscopex'},'PolyScope X'));pl.value=ST.platform||'polyscope5';const res=h('div',{});
+ const show=(r)=>{res.replaceChildren(h('h3',{class:r.verdict==='ok'?'ok':r.verdict==='partial'?'warn':'bad'},(r.verdict==='ok'?'✔ ':r.verdict==='partial'?'⚠ ':'✖ ')+t('v_'+r.verdict)),
+  h('table',{},h('tr',{},h('td',{},t('ping')),h('td',{class:r.ping.ok?'ok':'bad'},r.ping.ok?`✔ ${r.ping.avgMs??''} ms`:'✖')),
+   ...r.ports.map(p=>h('tr',{},h('td',{},`${p.port} · ${p.label}`),h('td',{class:p.ok?'ok':'bad'},p.ok?`✔ ${t('reach')} (${p.ms} ms)`:`✖ ${t('unreach')}`)))),
+  h('p',{class:r.isUniversalRobots?'ok':'warn'},(r.isUniversalRobots?'✔ ':'• ')+(r.isUniversalRobots?t('isUR'):t('notUR'))),...r.hints.map(x=>h('p',{class:'warn'},'• '+x)))};
+ m.append(h('div',{class:'card'},field(t('robotIp'),ip),field(t('plat'),pl),h('p',{class:'row'},h('button',{class:'primary',onclick:async()=>{res.replaceChildren(t('testing'));try{show(await api('/api/robot/test',{ip:ip.value.trim()}))}catch(e){res.replaceChildren(t('errPrefix')+e.message)}}},t('test')),h('button',{onclick:async()=>{try{await api('/api/robot/save',{ip:ip.value.trim(),platform:pl.value});res.prepend(h('p',{class:'ok'},'✔ '+t('saved')))}catch(e){res.prepend(h('p',{class:'bad'},t('errPrefix')+e.message))}}},t('save'))),res),nav2())}
+let poll=null;
+function sAi(m){const log=h('pre',{});const bar=h('div',{class:'bar'},h('div',{}));const msg=h('p',{});const models=h('div',{class:'row'});
+ const yn=(b)=>b?t('yes'):t('no');
+ const eng=h('div',{class:'card'},h('h3',{},t('engine')),h('p',{},`${ST.ollamaInstalled?t('installed'):t('notInstalled')} · ${t('internet')}: ${yn(ST.internet)}`),h('p',{class:'warn'},t('needNet')),
+  h('button',{class:'primary',disabled:ST.ollamaInstalled?'true':false,onclick:async()=>{try{await api('/api/ollama/install',{})}catch(e){log.textContent=e.message;return}const iv=setInterval(async()=>{const j=await api('/api/job/ollama');log.textContent=j.log||'';if(j.state!=='running'){clearInterval(iv);render()}},1500)}},t('installEngine')),log);
+ const show=(s)=>{bar.firstChild.style.width=(s.state==='done'?100:s.percent||0)+'%';msg.textContent=s.state==='idle'?t('idle'):`${s.model||''}: ${s.state} ${s.error||s.message||''}`;return s.state==='pulling'};
+ const follow=async()=>{clearInterval(poll);poll=setInterval(async()=>{try{if(!show(await api('/core/ai/pull')))clearInterval(poll)}catch{clearInterval(poll)}},1000)};
+ api('/core/ai/catalog').then(c=>{models.replaceChildren(...c.models.map(x=>h('button',{onclick:async()=>{try{await api('/core/ai/pull',{model:x.name});follow()}catch(e){msg.textContent=e.message}}},`${x.label} · ${x.approxDownloadGB} GB`)));if(show(c.pull))follow()}).catch(e=>msg.textContent=e.message);
+ m.append(eng,h('div',{class:'card'},h('h3',{},t('models')),models,bar,msg,h('button',{onclick:()=>api('/core/ai/pull/cancel',{})},t('cancel'))),nav2())}
+async function sSum(m){const ip=(ST.interfaces.flatMap(i=>i.ipv4)[0]||'').split('/')[0];const tok=h('div',{class:'big'},'••••••••');
+ m.append(h('div',{class:'card'},h('label',{},t('url')),h('div',{class:'big'},`http://${ip||'?'}:8765`),h('label',{},t('token')),tok,h('p',{},h('button',{onclick:async()=>{tok.textContent=(await api('/api/token')).token||'-'}},t('show'))),
+  h('p',{},`${t('core')}: ${ST.core} · Ollama: ${ST.ollama}`)),nav2())}
+$('#lang').onclick=()=>{lang=lang==='en'?'es':'en';localStorage.setItem('lang',lang);render()};
+render();
+</script></body></html>

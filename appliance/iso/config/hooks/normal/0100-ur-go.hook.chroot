@@ -1,0 +1,17 @@
+#!/bin/sh
+set -e
+# Unprivileged kiosk user for the setup screen (video/input access only; no sudo).
+id kiosk >/dev/null 2>&1 || useradd -m -s /bin/bash -G video,input,render kiosk
+passwd -l kiosk
+install -m 0644 -o kiosk -g kiosk /etc/ur-go-kiosk.profile /home/kiosk/.bash_profile
+# Appliance units
+cp /opt/ur-go-appliance/files/ur-go-core.service /etc/systemd/system/ur-go-core.service
+cp /opt/ur-go-appliance/files/ur-go-firstboot.service /etc/systemd/system/ur-go-firstboot.service
+install -m 0755 /opt/ur-go-appliance/files/ur-go-doctor /usr/local/bin/ur-go-doctor
+# The core unit only starts once the first-boot step has written its configuration.
+mkdir -p /etc/systemd/system/ur-go-core.service.d
+printf '[Unit]\nConditionPathExists=/etc/ur-go/ur-go.env\n' > /etc/systemd/system/ur-go-core.service.d/cond.conf
+systemctl enable docker ssh systemd-networkd systemd-resolved ur-go-wizard ur-go-firstboot ur-go-core
+# netplan needs 600
+chmod 600 /etc/netplan/*.yaml
+echo ur-go-ai > /etc/hostname
