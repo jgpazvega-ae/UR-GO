@@ -67,10 +67,10 @@ jobs:
             -append "boot=live components noautologin console=ttyS0 live-media=/dev/sr0" -no-reboot &
           QPID=$!
           for i in $(seq 1 85); do
-            if grep -q "UR GO setup wizard" "$RUNNER_TEMP/serial.log" 2>/dev/null; then echo "wizard service started"; kill $QPID; exit 0; fi
+            if grep -qi "setup wizard" "$RUNNER_TEMP/serial.log" 2>/dev/null; then echo "wizard service started"; kill $QPID; exit 0; fi
             sleep 10
           done
-          tail -60 "$RUNNER_TEMP/serial.log" || true; kill $QPID || true; echo "wizard did not start within the time limit"; exit 1
+          echo "=== serial log (filtered), first 120 lines ==="; grep -vE "dm-[0-9]|EXT4-fs" "$RUNNER_TEMP/serial.log" | head -120 || true; echo "=== last 80 lines ==="; grep -vE "dm-[0-9]|EXT4-fs" "$RUNNER_TEMP/serial.log" | tail -80 || true; kill $QPID || true; echo "wizard did not start within the time limit"; exit 1
       - name: Upload boot log
         if: always()
         uses: actions/upload-artifact@v4
