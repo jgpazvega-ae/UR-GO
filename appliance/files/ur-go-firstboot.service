@@ -1,0 +1,14 @@
+[Unit]
+Description=UR GO appliance first-boot provisioning
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=!/var/lib/ur-go/provisioned
+
+[Service]
+Type=oneshot
+ExecStart=/opt/ur-go-appliance/provision.sh --config /opt/ur-go-appliance/appliance.conf
+RemainAfterExit=yes
+StandardOutput=journal+console
+
+[Install]
+WantedBy=multi-user.target

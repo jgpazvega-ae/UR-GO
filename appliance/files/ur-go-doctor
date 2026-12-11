@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2015
+# Quick health check of the UR GO appliance. Run as root (reads the token): sudo ur-go-doctor
+set -u
+ENVF=/etc/ur-go/ur-go.env
+[ -r "$ENVF" ] || { echo "Not provisioned yet ($ENVF missing). Check: journalctl -u ur-go-firstboot"; exit 1; }
+set -a
+# shellcheck source=/dev/null
+. "$ENVF"
+set +a
+ok() { printf '  [ OK ] %s\n' "$1"; }; bad() { printf '  [FAIL] %s\n' "$1"; rc=1; }; rc=0
+echo "UR GO appliance doctor"
+systemctl is-active --quiet ollama && ok "ollama service running" || bad "ollama service not running (systemctl status ollama)"
+systemctl is-active --quiet ur-go-core && ok "ur-go-core service running" || bad "ur-go-core not running (journalctl -u ur-go-core -n 50)"
+curl -fsS -m 3 http://127.0.0.1:11434/api/version >/dev/null && ok "Ollama answers on 127.0.0.1:11434" || bad "Ollama does not answer"
+st=$(curl -fsS -m 5 -H "Authorization: Bearer ${UR_GO_TOKEN}" http://127.0.0.1:8765/api/status 2>/dev/null) || { bad "Core does not answer on :8765"; exit 1; }
+ok "Core answers on :8765"
+echo "$st" | jq -r '"  robot: \(.robot.connection.host)  rtde=\(.robot.connection.rtde.state)  dashboard=\(.robot.connection.dashboard.state)  primary=\(.robot.connection.primary.state // "n/a")\n  AI model: \(.ai.model // "none installed yet")"' 2>/dev/null
+echo "$st" | jq -e '.ai.model != null' >/dev/null 2>&1 && ok "a model is installed" || bad "no model installed: open the AI tab on the pendant, or: ollama pull qwen3:4b"
+echo "  Core URL for the URCap: http://$(hostname -I | awk '{print $1}'):8765   (token: sudo cat $ENVF)"
+exit $rc

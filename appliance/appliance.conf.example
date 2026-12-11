@@ -1,0 +1,7 @@
+# Copy to appliance.conf and edit. Shell syntax.
+ROBOT_IP=192.168.0.100          # the robot controller (RTDE/Dashboard/primary are read from here)
+ROBOT_SUBNET=192.168.0.0/24     # network allowed to reach the Core (the robot/pendant network)
+ADMIN_SUBNET=192.168.0.0/24     # network allowed to SSH in (defaults to ROBOT_SUBNET)
+PLATFORM=polyscope5             # polyscope5 | polyscopex
+MODEL=auto                      # auto picks a Qwen3 size from the hardware, or e.g. qwen3:8b
+SSH_PORT=22

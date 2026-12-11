@@ -24,6 +24,7 @@
 | Web UI | Implemented and tested (manual screenshot + served-UI test) |
 | PS5 Swing panel/client | Implemented and tested |
 | Local AI model download (Core + PS5 "AI" tab + web UI) | Implemented; tested against a simulated Ollama only (no real pull) - see docs/local-ai.md |
+| Linux AI-box appliance (appliance/: Ubuntu autoinstall seed + provisioner) | Scripts written, shellcheck-clean, dry-run and seed ISO checked. **Never booted / run on a machine or VM** |
 | PS5 URCap OSGi glue | Built as `.urcap`; installed and run on URSim e-series 5.26.3 (panel + live Core data + pendant keyboard). No physical robot |
 | PS5 pendant keyboard integration | Planned / unverified |
 | PSX `manifest.yaml` | Accepted by the official SDK validator (urcap-utils 2.4.2 / schema 19.15.19); our script `polyscopex/scripts/validate-manifest.py` additionally forbids write-capable services. Schema not committed (SDK license) |

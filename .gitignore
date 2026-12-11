@@ -18,3 +18,6 @@ target/
 release/
 polyscopex/frontend/package-lock.json
 polyscopex/frontend/.npmrc
+appliance/payload/ur-go-core.tar
+*.seed.iso
+ur-go-seed.iso

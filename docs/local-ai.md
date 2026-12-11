@@ -21,6 +21,9 @@ machine on the robot's trusted network, running [Ollama](https://ollama.com).
 - Bind Ollama to the trusted network only; never expose it publicly (it has no authentication).
 - Downloading touches only the Ollama server. It never writes to the robot and does not change the Core's read-only guarantees.
 
+## Dedicated AI machine
+See `appliance/README.md`: an unattended Ubuntu Server installer seed (or a provisioning script for an existing machine) that sets up Ollama, the Core, the firewall and a model.
+
 ## Option: everything inside PolyScope X
 Possible in principle (a second container in the `.urcapx`), but **not shipped**: it would share the controller's CPU/RAM with the robot
 software and the container cannot rely on a GPU. Use a separate AI machine unless you have measured that the controller has headroom.
