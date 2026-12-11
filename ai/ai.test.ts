@@ -108,3 +108,14 @@ test('installer reports Ollama errors, unreachable server and supports cancel', 
   const slow = new MockOllama({ models: [], pullIntervalMs: 500 }); await slow.start();
   try { const ins = new ModelInstaller(() => slow.url); ins.start('qwen3:4b'); await new Promise((r) => setTimeout(r, 100)); assert.equal(ins.cancel(), true); await until(() => ins.status().state !== 'pulling'); assert.equal(ins.status().state, 'cancelled'); assert.equal(ins.cancel(), false); } finally { await slow.stop(); }
 });
+
+import { buildSystemPrompt, customRulesBlock } from './prompts/system';
+test('system prompt carries the brand-conduct and programming-expert rules, keeps safety first, and custom rules cannot outrank it', () => {
+  const ctx = { generatedAt: '', dataOrigin: 'simulated', originNote: '', connection: { host: 'h', rtde: { state: 'connected' }, dashboard: { state: 'connected' } }, robot: {}, motion: {}, application: {}, program: { levelLabel: 'Name only', loadedProgramName: null, importedProgram: null, caveat: '' }, installation: { available: false, note: '', info: null }, system: { unsupportedRtdeVariables: [], unsupportedDashboardQueries: [], recentEvents: [] }, controllerMessages: { stream: 'x', items: [] }, missing: [] } as any;
+  const p = buildSystemPrompt({ lang: 'en', context: ctx, attachments: [], knowledge: [], customRules: 'Always sign answers with "UR GO team".\u0007' });
+  assert.match(p, /BRAND AND CONDUCT POLICY/); assert.match(p, /Universal Robots, MiR.*Teradyne Robotics/s); assert.match(p, /Do not disparage competitors/);
+  assert.match(p, /EXPERT ROLE: PROGRAMMING/); assert.match(p, /URScript/);
+  assert.ok(p.indexOf('IDENTITY AND LIMITS') < p.indexOf('ORGANISATION RULES'), 'safety rules come before custom rules');
+  assert.match(p, /NEVER override the IDENTITY AND LIMITS/); assert.match(p, /UR GO team/); assert.equal(p.includes('\u0007'), false);
+  assert.equal(customRulesBlock('   '), ''); assert.ok(customRulesBlock('x'.repeat(9000)).length < 4400);
+});

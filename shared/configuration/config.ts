@@ -21,6 +21,8 @@ export interface UrGoConfig {
     think: boolean;
     temperature: number;
     numCtx: number;
+    /** Extra organisation rules appended to the assistant's instructions (tone, brand, scope). They can never override the read-only/safety rules. Max 4000 chars. */
+    customRules: string;
     requestTimeoutMs: number;
     connectTimeoutMs: number;
     maxRetries: number;
@@ -79,6 +81,7 @@ export const DEFAULT_CONFIG: UrGoConfig = {
     think: false,
     temperature: 0.3,
     numCtx: 8192,
+    customRules: '',
     requestTimeoutMs: 180_000,
     connectTimeoutMs: 4_000,
     maxRetries: 2,
@@ -139,6 +142,7 @@ export function validateConfig(c: UrGoConfig): string[] {
   if (c.robot.primaryPort === 30001 || c.robot.primaryPort === 30002 || c.robot.primaryPort === 30003) errs.push('primaryPort ' + c.robot.primaryPort + ' accepts URScript commands; UR GO is read-only and only supports the read-only port (30011/30012/30013) or 0 to disable');
   if (c.ai.temperature < 0 || c.ai.temperature > 2) errs.push('ai.temperature must be within 0..2');
   if (c.ai.numCtx < 512 || c.ai.numCtx > 262144) errs.push('ai.numCtx out of range');
+  if (typeof c.ai.customRules !== 'string' || c.ai.customRules.length > 4000) errs.push('ai.customRules must be text of at most 4000 characters');
   if (c.ai.model && !/^[A-Za-z0-9_.:/-]+$/.test(c.ai.model)) errs.push('ai.model has invalid characters');
   return errs;
 }

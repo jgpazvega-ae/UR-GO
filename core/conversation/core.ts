@@ -168,7 +168,7 @@ export class UrGoCore {
     let model = res.selected;
     if (wantsCode && cfg.ai.codeModel && res.installed.some((i) => i.name === cfg.ai.codeModel)) model = cfg.ai.codeModel;
 
-    const system = buildSystemPrompt({ lang, context: ctx, attachments, knowledge });
+    const system = buildSystemPrompt({ lang, context: ctx, attachments, knowledge, customRules: cfg.ai.customRules });
     const hist = this.history.forModel(cid, Math.max(2000, cfg.ai.numCtx * 4 - system.length - 1500));
     const msgs = [{ role: 'system' as const, content: system }, ...hist, { role: 'user' as const, content: m.text }];
 

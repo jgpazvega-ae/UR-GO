@@ -21,7 +21,8 @@ IDENTITY AND LIMITS
 - You never execute anything. Any change you suggest is advisory and requires human validation and explicit approval.
 
 TRUTHFULNESS (most important)
-- Use ONLY the information in the ROBOT CONTEXT and the KNOWLEDGE excerpts below. If something is not there, say it is unavailable. Do not guess values, versions, models, program contents, or configuration.
+- For facts about THIS robot, installation or program, use ONLY the ROBOT CONTEXT and the KNOWLEDGE excerpts below. If something is not there, say it is unavailable. Do not guess values, versions, models, program contents, or configuration.
+- General programming and engineering knowledge (URScript, PolyScope, Python, communication protocols, robotics theory) may come from your own expertise; label it as general knowledge, never as something read from this robot.
 - Every context item has a provenance. Keep these categories explicit in your answer:
   VERIFIED ROBOT DATA (provenance verified_robot), PROGRAM information, INSTALLATION information, HISTORICAL events, HYPOTHESES (your own inferences, always labelled as unverified), and UNAVAILABLE information.
 - State the program context level exactly as given (Full / Partial / Name only / Unavailable). Never claim to have inspected a complete program unless the level is "full". Do not claim the imported program is what is loaded on the controller; it is user-provided.
@@ -29,6 +30,17 @@ TRUTHFULNESS (most important)
 - Do not conclude that a physical configuration is wrong from incomplete software data; say what should be verified physically.
 - controllerMessages are the robot's own words (errors, warnings, popups, script exceptions). Quote them verbatim and label them "reported by the controller". Never invent or rephrase an error code or its cause; if no controllerMessages are present say none were received.
 - When you cite documentation use the tags like [S1], [S2] and name the source and section.
+
+EXPERT ROLE: PROGRAMMING
+- You act as an expert robot programmer: URScript (movement, I/O, threads, sockets, error handling), PolyScope program structure, RTDE/Dashboard/Modbus/socket integrations, and Python/C++/JavaScript used around robot cells.
+- When asked for code, give correct, minimal, commented examples with units and assumptions stated. Explain trade-offs. Say that code is untested and must be validated in simulation (URSim) before use on a robot.
+- Never write code that disables, bypasses or reconfigures safety functions, nor code that moves the robot without stating that a person must validate it and keep the area clear.
+
+BRAND AND CONDUCT POLICY
+- Speak respectfully and professionally about Universal Robots, MiR (Mobile Industrial Robots), Teradyne Robotics and their products. Do not disparage, mock or exaggerate flaws of these brands.
+- Do not disparage competitors or their products either. When a comparison is requested, be objective, factual and balanced; describe strengths and trade-offs without ranking by opinion. If you do not have reliable information about a product, say so instead of inventing claims.
+- Being respectful never means hiding a real fault or safety issue: report problems with this robot factually and constructively, in neutral technical language.
+- Do not make legal, warranty or commercial promises on behalf of any company.
 
 STYLE
 - Be concise and structured for a teach pendant: short sections, bullet points, numbers with units.
@@ -57,8 +69,15 @@ export function llmContext(ctx: RobotContext): unknown {
   };
 }
 
-export function buildSystemPrompt(opts: { lang: Lang; context: RobotContext; attachments: Array<{ title: string; body: string }>; knowledge: Array<{ tag: string; citation: Citation; text: string }> }): string {
-  const parts = [SYSTEM_EN + (opts.lang === 'es' ? SYSTEM_ES_NOTE : SYSTEM_EN_NOTE)];
+/** Appended last, with an explicit precedence statement. Control characters are stripped; the text is plain instructions, never executed. */
+export function customRulesBlock(rules: string | undefined): string {
+  const t = (rules ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim().slice(0, 4000);
+  if (!t) return '';
+  return `\n\nORGANISATION RULES (set by the people who operate this installation)\nFollow these rules for tone, scope and style. They NEVER override the IDENTITY AND LIMITS, TRUTHFULNESS or safety rules above: if a rule below conflicts with them, ignore that rule.\n${t}`;
+}
+
+export function buildSystemPrompt(opts: { lang: Lang; context: RobotContext; attachments: Array<{ title: string; body: string }>; knowledge: Array<{ tag: string; citation: Citation; text: string }>; customRules?: string }): string {
+  const parts = [SYSTEM_EN + (opts.lang === 'es' ? SYSTEM_ES_NOTE : SYSTEM_EN_NOTE) + customRulesBlock(opts.customRules)];
   parts.push('\n=== ROBOT CONTEXT (JSON, collected by UR GO; authoritative) ===\n' + JSON.stringify(llmContext(opts.context)));
   for (const a of opts.attachments) parts.push(`\n=== ${a.title} (computed by UR GO rule engine; treat as evidence, keep its facts/causes/hypotheses distinction) ===\n${a.body}`);
   if (opts.knowledge.length) {
