@@ -10,6 +10,8 @@ export const READ_ONLY_OPERATIONS = [
   'robot.context', 'robot.events', 'robot.history',
   'program.analyze', 'installation.review', 'protective_stop.report', 'optimization.report',
   'knowledge.search', 'proposal.list', 'proposal.create', 'proposal.compare',
+  // document generation / static analysis only - none of these talks to the controller (taught.capture only READS the live pose)
+  'routine.templates', 'routine.compile', 'routine.propose', 'routine.from_text', 'program.errors', 'program.fix_proposal', 'taught.list', 'taught.capture', 'taught.remove',
 ] as const;
 export type Operation = (typeof READ_ONLY_OPERATIONS)[number];
 

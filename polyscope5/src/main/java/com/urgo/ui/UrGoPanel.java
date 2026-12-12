@@ -58,6 +58,7 @@ public class UrGoPanel extends JPanel {
         addView(tabs, "Robot status", "context", new Fmt() { public String f(Object j) { return Views.status(j); } });
         addView(tabs, "Live", "context", new Fmt() { public String f(Object j) { return Views.live(j); } });
         addView(tabs, "Program", "program/analysis", new Fmt() { public String f(Object j) { return Views.program(j); } });
+        addView(tabs, "Errors", "program/errors", new Fmt() { public String f(Object j) { return Views.errors(j); } });
         addView(tabs, "Installation", "installation/review", new Fmt() { public String f(Object j) { return Views.installation(j); } });
         addView(tabs, "Prot. stop", "protective-stop/report", new Fmt() { public String f(Object j) { return Views.protectiveStop(j); } });
         addView(tabs, "Optimization", "program/analysis", new Fmt() { public String f(Object j) { return Views.program(j); } });

@@ -103,6 +103,19 @@ export function createHttpServer(core: UrGoCore): http.Server {
       if (m === 'GET' && p === '/api/installation/review') return json(core.installationReport());
       if (m === 'POST' && p === '/api/installation/import') { const r = core.importInstallationJson(await readBody(req, bodyLimit), 'api'); return r.ok ? json({ ok: true }) : json({ errors: r.errors }, 400); }
 
+      if (m === 'GET' && p === '/api/routines/templates') return json({ templates: core.routineTemplates(), note: 'Routines are generated as advisory text. Nothing is sent to the robot; every export needs human approval.' });
+      if (m === 'POST' && (p === '/api/routines/compile' || p === '/api/routines/propose')) {
+        const b = (await readBody(req, 65536)) as { templateId?: string; params?: Record<string, unknown> };
+        if (typeof b.templateId !== 'string' || typeof b.params !== 'object' || b.params === null || Array.isArray(b.params)) return json({ error: 'templateId (string) and params (object) are required' }, 400);
+        if (p.endsWith('compile')) { const r = core.compileRoutineParams(b.templateId, b.params); return r.ok ? json(r) : json(r, 422); }
+        const r = core.proposeRoutine(b.templateId, b.params); return r.ok ? json(r, 201) : json(r, 422);
+      }
+      if (m === 'POST' && p === '/api/routines/from-text') { const b = (await readBody(req, 16384)) as { text?: string }; const r = await core.routineFromText(String(b.text ?? '')); return r.ok ? json(r) : json(r, 422); }
+      if (m === 'GET' && p === '/api/taught') return json({ points: core.listTaughtPoints(), note: 'Captured from the live robot pose. Capturing never moves the robot.' });
+      if (m === 'POST' && p === '/api/taught') { const b = (await readBody(req, 4096)) as { name?: string }; const r = core.captureTaughtPoint(String(b.name ?? '')); return r.ok ? json(r, 201) : json(r, 409); }
+      { const tm = /^\/api\/taught\/([A-Za-z0-9_-]{1,64})$/.exec(p); if (tm && m === 'DELETE') return core.removeTaughtPoint(tm[1]) ? json({ ok: true }) : json({ error: 'not found' }, 404); }
+      if (m === 'GET' && p === '/api/program/errors') return json(core.programErrors());
+      if (m === 'POST' && p === '/api/program/fix') { const r = core.proposeErrorFixes(); return r.ok ? json(r, 201) : json(r, 422); }
       if (m === 'GET' && p === '/api/proposals') return json({ proposals: core.proposals.list().map(({ originalText, proposedText, ...x }) => x) });
       if (m === 'POST' && p === '/api/proposals') {
         if (!core.stores.program) return json({ error: 'No program text has been imported; nothing to propose changes for.' }, 400);

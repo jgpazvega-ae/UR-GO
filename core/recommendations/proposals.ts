@@ -12,6 +12,9 @@ export interface Proposal {
   rollback: string;
   approvals: Array<{ by: string; at: string; note?: string }>;
   exportedTo?: string;
+  /** optimization (default) | routine (newly generated program) | fix (mechanical error fixes) */
+  kind?: 'optimization' | 'routine' | 'fix';
+  notes?: string[];
 }
 
 function splitTopLevel(a: string): string[] { const out: string[] = []; let d = 0, cur = ''; for (const ch of a) { if ('[('.includes(ch)) d++; if ('])'.includes(ch)) d--; if (ch === ',' && d === 0) { out.push(cur.trim()); cur = ''; } else cur += ch; } if (cur.trim()) out.push(cur.trim()); return out; }
@@ -70,6 +73,18 @@ export class ProposalStore {
       '3. To roll back: reload the original program (or ORIGINAL_BACKUP.script) in PolyScope and verify its SHA-256 matches the value above.',
       '4. After any change, re-validate in simulation / at reduced speed with a person ready at the emergency stop.'].join('\n');
     const p: Proposal = { id, createdAt: new Date().toISOString(), status: 'proposed', programName, recommendationIds: recs.map((r) => r.id), originalSha256: sha256(originalText), proposedSha256: sha256(patched.text), originalText, proposedText: patched.text, diff: unifiedDiff(originalText, patched.text), changedLines: patched.changed.length, rollback, approvals: [] };
+    this.items.set(id, p); this.persist(p); return p;
+  }
+  /** A proposal whose proposed text was produced by a deterministic generator (routine template or mechanical fixer). Same approval + export-only flow. */
+  createFromTexts(kind: 'routine' | 'fix', programName: string, originalText: string, proposedText: string, notes: string[]): Proposal {
+    const id = 'prop-' + crypto.randomBytes(4).toString('hex');
+    const diff = unifiedDiff(originalText, proposedText); const changed = diff.split('\n').filter((l) => l.startsWith('+') || l.startsWith('-')).filter((l) => !l.startsWith('+++') && !l.startsWith('---')).length;
+    const rollback = [`# Rollback for ${id}`, '', `Kind: ${kind}`, `Program: ${programName}`, `Original SHA-256: ${sha256(originalText)}`, '',
+      '1. UR GO NEVER changed anything on the controller. Nothing was sent to the robot.',
+      originalText ? '2. A byte-exact backup of the original text is stored as ORIGINAL_BACKUP.script next to this proposal.' : '2. This is a NEW program: there is no original to restore.',
+      '3. To roll back: do not load PROPOSED.script, or reload the previous program in PolyScope.',
+      '4. Before any use: simulate (URSim), then run at reduced speed with a person at the emergency stop.'].join('\n');
+    const p: Proposal = { id, createdAt: new Date().toISOString(), status: 'proposed', kind, notes, programName, recommendationIds: [], originalSha256: sha256(originalText), proposedSha256: sha256(proposedText), originalText, proposedText, diff, changedLines: changed, rollback, approvals: [] };
     this.items.set(id, p); this.persist(p); return p;
   }
   list(): Proposal[] { return [...this.items.values()]; }
