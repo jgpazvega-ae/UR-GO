@@ -2,6 +2,8 @@
 
 Local AI copilot for Universal Robots (PolyScope 5 and PolyScope X). Qwen via Ollama, no cloud AI, **read-only by default**.
 
+**User manual (PDF, Spanish):** [docs/UR-GO-Manual-de-usuario.pdf](docs/UR-GO-Manual-de-usuario.pdf) — source in `docs/manual/`, rebuild with `node scripts/build/build-manual.js` (needs Playwright).
+
 **Contributing / working in parallel:** [CLAUDE.md](CLAUDE.md), [docs/COLLABORATION.md](docs/COLLABORATION.md), latest note in [docs/handoff/](docs/handoff/).
 
 **Read first:** [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) (what is really implemented/tested) and [docs/security.md](docs/security.md).

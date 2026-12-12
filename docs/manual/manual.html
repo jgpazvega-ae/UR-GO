@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><title>UR GO — Manual de usuario</title>
+<style>
+@page{size:A4;margin:20mm 18mm 20mm 18mm}
+*{box-sizing:border-box}
+body{font:10.5pt/1.5 "DejaVu Sans",Arial,sans-serif;color:#1b2430}
+h1{font-size:22pt;margin:0 0 6mm;color:#0b3a5b;border-bottom:3px solid #0099d8;padding-bottom:3mm}
+h2{font-size:15pt;color:#0b3a5b;margin:9mm 0 3mm;border-bottom:1px solid #cdd6df;padding-bottom:1.5mm;page-break-after:avoid}
+h3{font-size:11.5pt;color:#0b3a5b;margin:5mm 0 2mm;page-break-after:avoid}
+p{margin:2mm 0}ul,ol{margin:2mm 0 2mm 6mm;padding-left:4mm}li{margin:1mm 0}
+code,pre{font-family:"DejaVu Sans Mono",monospace;font-size:8.8pt}
+code{background:#eef2f6;padding:0 1.5mm;border-radius:2px}
+pre{background:#0f1720;color:#e6edf3;padding:3mm;border-radius:4px;white-space:pre-wrap;page-break-inside:avoid}
+table{border-collapse:collapse;width:100%;margin:3mm 0;font-size:9.5pt;page-break-inside:auto}
+th,td{border:1px solid #cdd6df;padding:1.6mm 2.4mm;vertical-align:top;text-align:left}
+th{background:#e8f1f8}tr{page-break-inside:avoid}
+.cover{height:245mm;display:flex;flex-direction:column;justify-content:center;page-break-after:always}
+.cover .logo{width:30mm;height:30mm;background:linear-gradient(135deg,#0099d8,#0b3a5b);color:#fff;font-weight:700;font-size:26pt;display:flex;align-items:center;justify-content:center;border-radius:6mm;margin-bottom:10mm}
+.cover h1{font-size:34pt;border:0;margin:0}.cover .sub{font-size:14pt;color:#0099d8;margin:2mm 0 12mm}
+.cover .meta{color:#5b6b7a;font-size:10pt}
+.box{border-left:4px solid #0099d8;background:#eef7fc;padding:2.5mm 4mm;margin:3mm 0;page-break-inside:avoid}
+.warn{border-color:#d98c00;background:#fff6e5}.danger{border-color:#c0392b;background:#fdecea}
+figure{margin:3mm 0;page-break-inside:avoid}figure img{width:100%;border:1px solid #cdd6df;border-radius:3px}
+figcaption{font-size:8.5pt;color:#5b6b7a;margin-top:1mm}
+.toc li{margin:.6mm 0}.pb{page-break-before:always}
+.tag{display:inline-block;padding:0 2mm;border-radius:2mm;font-size:8.5pt;font-weight:700;color:#fff}
+.ok{background:#1e8e5a}.nt{background:#d98c00}.pl{background:#6b7785}
+</style></head><body>
+
+<div class="cover">
+  <div class="logo">UR</div>
+  <h1>UR GO</h1>
+  <div class="sub">Tu robot. Tus datos. Tu IA local.</div>
+  <h2 style="border:0;font-size:18pt">Manual de usuario</h2>
+  <p>Copiloto de IA local para robots Universal Robots<br>PolyScope 5 y PolyScope X · Qwen mediante Ollama · modo solo lectura</p>
+  <p class="meta">Versión del software: 0.1.0 (primer desarrollo) · Manual: diciembre de 2026<br>Código y documentación técnica: repositorio <code>jgpazvega-ae/UR-GO</code></p>
+  <div class="box warn"><b>Estado del producto.</b> UR GO 0.1.0 se ha verificado únicamente contra un controlador <b>simulado</b> y con un modelo Qwen pequeño de pruebas. No se ha probado todavía en un robot real ni en URSim, y los URCaps (<code>.urcap</code> / <code>.urcapx</code>) no se han compilado con los SDK oficiales. Este manual indica en cada punto qué está verificado y qué no.</div>
+</div>
+
+<h1>Contenido</h1>
+<ol class="toc">
+<li>Qué es UR GO y qué no hace</li><li>Qué está verificado y qué no</li><li>Requisitos</li><li>Instalación paso a paso</li><li>Primer uso</li>
+<li>Recorrido por las pantallas</li><li>Cómo leer las respuestas (procedencia y nivel de contexto)</li><li>Análisis de paros protectores</li>
+<li>Optimización y aprobación de cambios</li><li>Base de conocimiento</li><li>PolyScope 5 y PolyScope X</li><li>Seguridad</li><li>Configuración</li>
+<li>Solución de problemas</li><li>Limitaciones conocidas y funciones planificadas</li><li>Glosario</li></ol>
+
+<h2 class="pb">1. Qué es UR GO y qué no hace</h2>
+<p>UR GO es un asistente que se ejecuta <b>en su propia red</b>. Lee información de un robot Universal Robots (estado, movimiento, programa, instalación, eventos) y usa un modelo de lenguaje <b>local</b> (Qwen, servido por Ollama) para explicarla en lenguaje natural. No usa IA en la nube por defecto.</p>
+<h3>Puede</h3>
+<ul><li>Resumir el estado real del robot y decir <b>qué información le falta</b>.</li>
+<li>Monitorear en vivo y detectar eventos como un paro protector, conservando la evidencia previa.</li>
+<li>Analizar un programa URScript que usted importe y proponer mejoras como <b>recomendaciones</b>.</li>
+<li>Responder preguntas con documentos propios (base de conocimiento local) citando la fuente.</li></ul>
+<h3>No hace — nunca</h3>
+<div class="box danger"><ul>
+<li>No modifica el robot, ni su programa, ni su configuración de seguridad.</li>
+<li>No omite, desactiva ni borra paros protectores ni paros de emergencia, y no reinicia el robot automáticamente.</li>
+<li>No ejecuta comandos de shell ni URScript generado por el modelo. El modelo no tiene herramientas.</li>
+<li>No inventa datos: lo desconocido se muestra como «no disponible».</li></ul></div>
+<p>Toda modificación propuesta es <b>solo una recomendación</b>: requiere su revisión y aprobación explícita, y aun así UR GO únicamente exporta archivos; <b>nada se envía al controlador</b>.</p>
+
+<h2>2. Qué está verificado y qué no</h2>
+<table><tr><th>Componente</th><th>Estado</th></tr>
+<tr><td>Servicio central (Core): RTDE, lectura Dashboard / Robot API, monitoreo, análisis, base de conocimiento, interfaz web</td><td><span class="tag ok">Probado</span> con 75 pruebas automáticas (74 pasan, 1 opcional omitida) contra un controlador simulado</td></tr>
+<tr><td>Chat con Qwen/Ollama</td><td><span class="tag ok">Probado</span> con Ollama simulado y, en una sesión anterior, con <code>qwen3:0.6b</code> real (inglés y español). Los modelos más grandes no se han evaluado.</td></tr>
+<tr><td>Cliente PolyScope 5 (panel Swing)</td><td><span class="tag ok">Probado</span> (15 pruebas Maven; ejecutado en pantalla virtual)</td></tr>
+<tr><td>URCap PolyScope 5 (<code>.urcap</code>)</td><td><span class="tag nt">No probado</span> — escrito sin acceso al SDK de UR; nunca compilado</td></tr>
+<tr><td>URCap PolyScope X (<code>.urcapx</code>) e imagen Docker</td><td><span class="tag nt">No probado</span> — manifest y componente escritos desde la documentación, sin validar con el SDK</td></tr>
+<tr><td>Robot real / URSim</td><td><span class="tag pl">Planificado</span> — sin pruebas</td></tr></table>
+<p>Hasta que se prueben en su robot, trate toda lectura como <b>no certificada</b> y no tome decisiones de seguridad basándose únicamente en UR GO.</p>
+
+<h2>3. Requisitos</h2>
+<table><tr><th>Elemento</th><th>Requisito</th></tr>
+<tr><td>Equipo para el Core</td><td>Linux/macOS/Windows con <b>Node.js 22 o superior</b>. Sin dependencias de ejecución adicionales.</td></tr>
+<tr><td>IA local</td><td><a>Ollama</a> con un modelo Qwen (recomendado <code>qwen3:8b</code>; también <code>qwen3:14b</code>, <code>qwen3:4b</code>). Opcional: <code>nomic-embed-text</code> para búsqueda semántica (si falta, se usa búsqueda léxica).</td></tr>
+<tr><td>Robot</td><td>Controlador UR con RTDE accesible (puerto 30004). PolyScope 5: Dashboard Server (29999). PolyScope X: Robot API REST.</td></tr>
+<tr><td>Memoria</td><td>Depende del modelo; un modelo de 8B requiere varios GB de RAM/VRAM. No se han medido requisitos exactos.</td></tr>
+<tr><td>PolyScope 5 (URCap)</td><td>Java 8 + Maven; SDK de URCaps de UR (requiere cuenta de UR).</td></tr>
+<tr><td>PolyScope X (URCap)</td><td>SDK de PolyScope X y Docker.</td></tr></table>
+
+<h2>4. Instalación paso a paso</h2>
+<h3>4.1 Ollama y Qwen</h3>
+<ol><li>Instale Ollama desde el sitio oficial (revise el instalador antes de ejecutarlo).</li>
+<li>Descargue el modelo: <code>deployment/ollama/install-and-pull.sh qwen3:8b</code> (o <code>ollama pull qwen3:8b</code>).</li>
+<li>Mantenga Ollama en <b>127.0.0.1</b> (valor por defecto). Ollama no tiene autenticación: no lo exponga a redes no confiables. Si el robot debe alcanzarlo desde otro equipo, enlace a una sola interfaz de confianza y limite el puerto 11434 con el cortafuegos a la IP del robot (ejemplo: <code>deployment/ollama/ollama.service.override.conf</code>).</li></ol>
+<h3>4.2 Core de UR GO</h3>
+<pre>git clone &lt;repositorio&gt; &amp;&amp; cd UR-GO
+./scripts/setup/setup.sh        # instala y compila
+npm start                       # http://127.0.0.1:8765</pre>
+<h3>4.3 Probar sin robot (simulador)</h3>
+<pre>npm run mock                    # controlador SIMULADO (puertos 30004 y 29999)
+npm start</pre>
+<p>Todo dato del simulador se identifica como <b>«UR GO MOCK / SIMULATED DATA»</b> y la interfaz muestra una etiqueta morada permanente. Nunca confunda esos datos con los de un robot físico.</p>
+<h3>4.4 Conectar un robot real (solo lectura)</h3>
+<ol><li>Copie <code>deployment/configuration/config.example.json</code> a <code>.ur-go-data/config.json</code>.</li>
+<li>Ajuste <code>robot.host</code> a la IP del controlador y <code>robot.platform</code> a <code>polyscope5</code> o <code>polyscopex</code>.</li>
+<li>Arranque el Core y revise la pantalla «Estado del robot». Pruebe primero en URSim o con el robot detenido y en entorno controlado.</li></ol>
+
+<h2>5. Primer uso</h2>
+<ol><li>Abra <code>http://127.0.0.1:8765</code> en el navegador.</li>
+<li>En <b>Ajustes</b>, compruebe el punto de conexión de Ollama y elija el modelo Qwen (la lista sale de los modelos instalados).</li>
+<li>Pulse <b>Test connection</b> (los botones de la interfaz aún están en inglés) y verifique que la etiqueta superior diga que la IA está disponible.</li>
+<li>Vaya a <b>Chat</b> y pregunte, por ejemplo: <i>«UR GO, analiza mi robot y dime todo lo que puedas identificar sobre su estado actual».</i></li></ol>
+<p>La respuesta debe basarse en datos recolectados, indicar qué información falta y terminar con una línea de <b>procedencia</b> añadida por UR GO (ver sección 7).</p>
+<figure><img src="img/1_chat.png"><figcaption>Figura 1. Pantalla de Chat con preguntas sugeridas. Captura con Ollama desconectado (etiqueta roja «AI offline») y datos simulados; el chat solo responde cuando hay un modelo disponible.</figcaption></figure>
+
+<h2 class="pb">6. Recorrido por las pantallas</h2>
+<p>La barra superior muestra siempre: estado de la IA, robot y modelo, modo/seguridad, nivel de contexto del programa, <b>origen de datos (simulados o reales)</b> y modo <b>SOLO LECTURA</b>. En pantallas estrechas (pendant) el menú pasa a una barra inferior.</p>
+<table><tr><th>Sección</th><th>Para qué sirve</th></tr>
+<tr><td>Chat</td><td>Conversación con el asistente; preguntas sugeridas; botón <b>Stop</b> para cancelar una respuesta.</td></tr>
+<tr><td>Estado del robot</td><td>Todos los datos con su <b>etiqueta de procedencia</b> y los que no están disponibles (con el motivo).</td></tr>
+<tr><td>Monitoreo en vivo</td><td>Gráficas e historial reciente; eventos detectados (p. ej. paro protector).</td></tr>
+<tr><td>Análisis de programa</td><td>Importar URScript y ver su estructura; muestra el nivel de contexto.</td></tr>
+<tr><td>Instalación</td><td>Importar la instalación (JSON) y revisarla: TCP, cargas, características, montaje.</td></tr>
+<tr><td>Paros protectores</td><td>Informe con hechos, causas posibles e hipótesis.</td></tr>
+<tr><td>Optimización</td><td>Recomendaciones y propuestas de cambio con diff y respaldo (flujo de aprobación).</td></tr>
+<tr><td>Ajustes</td><td>Ollama y modelo, robot, base de conocimiento, idioma.</td></tr></table>
+<figure><img src="img/2_status.png"><figcaption>Figura 2. Estado del robot (datos simulados). Cada valor lleva su procedencia; «Active errors / warnings» aparece como no disponible porque aún no se recolecta.</figcaption></figure>
+<figure><img src="img/3_live.png"><figcaption>Figura 3. Monitoreo en vivo.</figcaption></figure>
+<figure><img src="img/4_program.png"><figcaption>Figura 4. Análisis de programa con un URScript de ejemplo importado.</figcaption></figure>
+<figure><img src="img/5_install.png"><figcaption>Figura 5. Instalación importada desde JSON.</figcaption></figure>
+<figure><img src="img/6_pstop.png"><figcaption>Figura 6. Paros protectores (sin evento registrado en esta captura).</figcaption></figure>
+<figure><img src="img/7_optim.png"><figcaption>Figura 7. Optimización: cada recomendación incluye condición actual, mejora propuesta, explicación técnica, beneficio, riesgos y validación requerida.</figcaption></figure>
+<figure><img src="img/8_settings.png"><figcaption>Figura 8. Ajustes.</figcaption></figure>
+
+<h2>7. Cómo leer las respuestas</h2>
+<h3>Etiquetas de procedencia</h3>
+<table><tr><th>Etiqueta</th><th>Significado</th></tr>
+<tr><td><code>verified_robot</code></td><td>Leído del robot en este momento (RTDE, Dashboard o Robot API).</td></tr>
+<tr><td><code>program</code></td><td>Proviene del programa que usted importó.</td></tr>
+<tr><td><code>installation</code></td><td>Proviene de la instalación que usted importó.</td></tr>
+<tr><td><code>historical</code></td><td>Dato histórico guardado por UR GO.</td></tr>
+<tr><td><code>hypothesis</code></td><td>Interpretación no confirmada.</td></tr>
+<tr><td><code>unavailable</code> (n/a)</td><td>No se pudo obtener; se indica por qué. Nunca se rellena con suposiciones.</td></tr></table>
+<h3>Línea de procedencia al final de cada respuesta</h3>
+<p>La añade UR GO (no el modelo) y resume: origen de los datos (real, simulado o desconocido), si RTDE está activo, el nivel de contexto del programa y cuántos datos faltan. Así, un modelo pequeño no puede ocultar que faltan datos.</p>
+<h3>Nivel de contexto del programa</h3>
+<table><tr><th>Nivel</th><th>Qué significa</th></tr>
+<tr><td>Completo</td><td>Usted importó el programa y lo marcó como completo, y UR GO lo analizó sin problemas estructurales.</td></tr>
+<tr><td>Parcial</td><td>Hay texto importado, pero incompleto o no confirmado: los hallazgos pueden ser incompletos.</td></tr>
+<tr><td>Solo nombre</td><td>Solo se conoce el nombre del programa cargado.</td></tr>
+<tr><td>No disponible</td><td>No hay información de programa.</td></tr></table>
+<div class="box">RTDE y Dashboard <b>no exponen el contenido</b> de los programas. Para analizar un programa debe importar su URScript.</div>
+
+<h2>8. Análisis de paros protectores</h2>
+<p>UR GO vigila el estado de seguridad. Si detecta un paro protector, conserva los datos previos y construye un informe separado en tres niveles:</p>
+<ol><li><b>Hechos confirmados:</b> lo medido (modo de seguridad, momento, posiciones, fuerzas).</li>
+<li><b>Causas potenciales:</b> con su base (medida, configuración, historial o programa).</li>
+<li><b>Hipótesis no verificadas:</b> marcadas como tales.</li></ol>
+<p>La confianza nunca supera «moderada». UR GO <b>no</b> reinicia el robot ni borra el paro: eso lo hace siempre una persona, siguiendo el procedimiento de seguridad de su instalación.</p>
+
+<h2>9. Optimización y aprobación de cambios</h2>
+<ol><li>Importe el programa (sección Análisis de programa).</li>
+<li>En <b>Optimización</b> revise las recomendaciones. Los umbrales son marcadores de revisión conservadores, no límites del robot.</li>
+<li><b>Create change proposal</b> genera un respaldo y un diff.</li>
+<li>Para aprobar, escriba exactamente la frase <code>APPROVE &lt;id-de-la-propuesta&gt;</code> y su nombre; la interfaz lo pide en dos cuadros de diálogo (<i>Approver name</i> y la frase de confirmación).</li>
+<li>Solo una propuesta aprobada puede exportarse: se escriben archivos (programa original, propuesto y diff). <b>Usted</b> decide si los carga después en el robot, validándolos antes en simulación o a velocidad reducida.</li></ol>
+<div class="box warn">Las transformaciones automáticas son solo dos: añadir radio de blend a puntos intermedios y comentar movimientos duplicados consecutivos. Las demás recomendaciones son texto para su criterio.</div>
+
+<h2>10. Base de conocimiento</h2>
+<p>En Ajustes → «Base de conocimiento» pegue texto (manuales, procedimientos internos) con un nombre de fuente. UR GO lo divide en fragmentos y los usa para responder con citas <code>[S1]</code>, <code>[S2]</code>… que remiten al documento. Se actualiza sin recompilar nada. Formatos admitidos hoy: <b>texto y Markdown</b>; la importación directa de PDF está planificada, no implementada. Con <code>nomic-embed-text</code> instalado la búsqueda es semántica; sin él, léxica.</p>
+
+<h2>11. PolyScope 5 y PolyScope X</h2>
+<table><tr><th></th><th>PolyScope 5</th><th>PolyScope X</th></tr>
+<tr><td>Interfaz</td><td>URCap Java con panel Swing (cliente ligero del Core)</td><td>URCap TypeScript: contenedor backend + componente web</td></tr>
+<tr><td>Fuente de estado lento</td><td>Dashboard Server, solo consultas de lectura</td><td>Robot API REST, solo GET</td></tr>
+<tr><td>Texto en el pendant</td><td>Requiere la API de teclado del URCap (sin verificar)</td><td>Entrada web</td></tr>
+<tr><td>Estado</td><td><span class="tag nt">URCap no compilado</span> · cliente probado</td><td><span class="tag nt">Sin validar con el SDK</span></td></tr></table>
+<p>Instrucciones de compilación: <code>polyscope5/README.md</code> y <code>polyscopex/README.md</code>. La instalación en un controlador real debe hacerse primero en simulador (URSim / simulador de PolyScope X). Compatibilidad por modelo (UR3e, UR5e, UR10e, UR16e, UR20, UR30): UR GO negocia las variables RTDE disponibles en cada controlador y no asume que sean idénticas; <b>ningún modelo se ha verificado con hardware</b> (ver <code>docs/compatibility.md</code>).</p>
+
+<h2>12. Seguridad</h2>
+<ul><li><b>Solo lectura por defecto</b> y no configurable: el modo se fuerza al cargar.</li>
+<li><b>Listas permitidas:</b> del Dashboard solo se envían consultas de lectura (<code>robotmode</code>, <code>safetystatus</code>, <code>programState</code>, <code>running</code>, <code>get loaded program</code>, <code>PolyscopeVersion</code>, <code>get serial number</code>, <code>get robot model</code>, <code>is in remote control</code>). Cualquier otro comando se rechaza localmente. En el Robot API solo se permiten GET a 7 rutas.</li>
+<li><b>Sin herramientas para el modelo:</b> no puede ejecutar shell, URScript ni comandos del robot.</li>
+<li><b>API local protegida:</b> token opcional (obligatorio en la práctica fuera de localhost), límites de tamaño, validación, comprobación de Origin/Host, cuerpos JSON obligatorios, registro de auditoría (JSONL), archivo de configuración con permisos 0600.</li>
+<li><b>Ollama:</b> solo en loopback o en una interfaz de confianza con cortafuegos.</li>
+<li>El código no ha pasado una auditoría de seguridad independiente.</li></ul>
+
+<h2>13. Configuración</h2>
+<p>Archivo: <code>.ur-go-data/config.json</code> (o <code>UR_GO_CONFIG</code>). Los cambios hechos en Ajustes se guardan; el modelo puede cambiarse sin recompilar. Variables de entorno (solo en ejecución, no se guardan):</p>
+<table><tr><th>Variable</th><th>Efecto</th></tr>
+<tr><td><code>UR_GO_OLLAMA_URL</code></td><td>Punto de conexión de Ollama</td></tr><tr><td><code>UR_GO_MODEL</code></td><td>Modelo a usar</td></tr>
+<tr><td><code>UR_GO_ROBOT_HOST</code></td><td>IP/nombre del controlador</td></tr><tr><td><code>UR_GO_PLATFORM</code></td><td><code>polyscope5</code> o <code>polyscopex</code></td></tr>
+<tr><td><code>UR_GO_ROBOT_API_URL</code></td><td>URL base del Robot API (PolyScope X)</td></tr>
+<tr><td><code>UR_GO_RTDE_PORT</code>, <code>UR_GO_DASHBOARD_PORT</code></td><td>Puertos del robot</td></tr>
+<tr><td><code>UR_GO_ROBOT_ORIGIN</code></td><td>Declarar origen: real / simulated / auto</td></tr>
+<tr><td><code>UR_GO_HOST</code>, <code>UR_GO_PORT</code>, <code>UR_GO_TOKEN</code></td><td>Dirección, puerto y token del servicio</td></tr>
+<tr><td><code>UR_GO_CORS_ORIGINS</code></td><td>Orígenes permitidos (lista separada por comas)</td></tr>
+<tr><td><code>UR_GO_DATA_DIR</code>, <code>UR_GO_CONFIG</code></td><td>Carpeta de datos y archivo de configuración</td></tr></table>
+
+<h2>14. Solución de problemas</h2>
+<table><tr><th>Síntoma</th><th>Qué hacer</th></tr>
+<tr><td>«AI offline» / no hay modelo</td><td>Compruebe que Ollama corre (<code>ollama list</code>), la URL en Ajustes y que el modelo está descargado. El resto de UR GO sigue funcionando sin IA.</td></tr>
+<tr><td>RTDE no conecta</td><td>Revise IP, puerto 30004 y red. UR GO reintenta con espera creciente y muestra el último error.</td></tr>
+<tr><td>Valores «no disponibles»</td><td>Normal: su versión de software no ofrece esa variable. No es un fallo.</td></tr>
+<tr><td>Programa en «solo nombre»</td><td>Importe el URScript en Análisis de programa.</td></tr>
+<tr><td>Errores del Robot API (PolyScope X)</td><td>Revise <code>robot.robotApiUrl</code>; los endpoints no soportados se listan y el resto sigue usándose.</td></tr>
+<tr><td>Respuestas de baja calidad</td><td>Los modelos muy pequeños (p. ej. 0.6B) siguen mal las instrucciones. Use un modelo mayor. La línea de procedencia se mantiene correcta aunque el modelo falle.</td></tr>
+<tr><td>Texto de la interfaz mezclado en inglés y español</td><td>La traducción de la interfaz es parcial.</td></tr></table>
+
+<h2>15. Limitaciones conocidas y funciones planificadas</h2>
+<ul><li>Validación únicamente contra simulador; sin pruebas en URSim ni robot real.</li>
+<li>URCaps sin compilar/validar con los SDK oficiales (PS5 y PSX); no hay imagen Docker construida.</li>
+<li><b>Planificado, no implementado:</b> lectura de errores y avisos activos del controlador; análisis de archivos <code>.urp</code> / <code>.urpx</code>; importación de PDF; instalación en XML; herramientas de solo lectura para el modelo.</li>
+<li>La interfaz está parcialmente traducida al español (menús y avisos principales; botones y varios textos siguen en inglés).</li>
+<li>Calidad de las respuestas verificada solo con un modelo de 0.6B.</li></ul>
+
+<h2>16. Glosario</h2>
+<table><tr><th>Término</th><th>Significado</th></tr>
+<tr><td>RTDE</td><td>Real-Time Data Exchange: flujo de datos del controlador UR.</td></tr>
+<tr><td>Dashboard Server</td><td>Servicio del controlador (puerto 29999) para consultas y comandos; UR GO solo envía consultas de lectura.</td></tr>
+<tr><td>Robot API</td><td>API REST de PolyScope X; UR GO solo usa GET.</td></tr>
+<tr><td>URCap / URCapX</td><td>Extensión para PolyScope 5 / PolyScope X.</td></tr>
+<tr><td>Ollama</td><td>Servidor local de modelos de lenguaje.</td></tr>
+<tr><td>Qwen</td><td>Familia de modelos de lenguaje usada por defecto.</td></tr>
+<tr><td>RAG</td><td>Respuesta apoyada en documentos locales con citas.</td></tr>
+<tr><td>Paro protector</td><td>Parada de seguridad del robot; solo una persona la despeja.</td></tr>
+<tr><td>URSim</td><td>Simulador oficial de UR.</td></tr></table>
+</body></html>
