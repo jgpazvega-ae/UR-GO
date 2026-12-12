@@ -12,6 +12,9 @@ import { inferModel } from '../../robot/status/identity';
 import { analyzeProtectiveStop, reportToText, ProtectiveStopReport } from '../diagnostics/protective-stop';
 import { reviewInstallation, InstallationReview } from '../diagnostics/installation';
 import { analyzeProgram, OptimizationReport } from '../recommendations/optimizer';
+import { compileRoutine, listTemplates, getTemplate } from '../routines/compiler';
+import { TaughtPoint } from '../routines/types';
+import { checkProgramErrors, applySafeFixes, ProgramFinding } from '../diagnostics/program-errors';
 import { ProposalStore, sha256 } from '../recommendations/proposals';
 import { validateInstallation } from '../../robot/installation/installation';
 import { AuditLog } from '../security/audit';
@@ -106,6 +109,76 @@ export class UrGoCore {
     if (!ev) return null;
     return analyzeProtectiveStop({ event: ev, previousStops: stops.filter((e) => e.detectedAt < ev.detectedAt), program: this.stores.program?.model ?? null, installation: this.stores.installation?.info ?? null });
   }
+  // ---------- routines (templates), taught points, program errors: document generation only ----------
+  readonly taught = new Map<string, TaughtPoint>();
+  routineTemplates() { assertOperationAllowed('routine.templates'); return listTemplates(); }
+  private compileOpts() { return { model: inferModel(this.connector.dashboard())?.model ?? null, taught: Object.fromEntries(this.taught) }; }
+  compileRoutineParams(templateId: string, params: Record<string, unknown>) { assertOperationAllowed('routine.compile'); return compileRoutine(templateId, params, this.compileOpts()); }
+  proposeRoutine(templateId: string, params: Record<string, unknown>, actor = 'api') {
+    assertOperationAllowed('routine.propose');
+    const r = compileRoutine(templateId, params, this.compileOpts());
+    if (!r.ok) { this.audit.write(actor, 'routine.propose', 'denied', { templateId, errors: r.errors.slice(0, 5) }); return r; }
+    const notes = [...r.warnings.map((w) => 'WARNING: ' + w), ...r.clamps.map((c) => 'CLAMPED: ' + c)];
+    const pr = this.proposals.createFromTexts('routine', `routine:${templateId}`, '', r.script, notes);
+    this.audit.write(actor, 'routine.propose', 'ok', { id: pr.id, templateId, motions: r.summary.motions });
+    return { ok: true as const, proposal: pr, warnings: r.warnings, clamps: r.clamps };
+  }
+  /** Captures the CURRENT live pose (read-only) as a named point. Never moves the robot. */
+  captureTaughtPoint(name: string, actor = 'api'): { ok: true; point: TaughtPoint } | { ok: false; error: string } {
+    assertOperationAllowed('taught.capture');
+    const id = safeId(name); if (!id) return { ok: false, error: 'name must be 1-64 characters: letters, digits, _ or -' };
+    const st = this.connector.status(); const s = this.connector.latest();
+    if (st.rtde.state !== 'connected' || !s || Date.now() - s.receivedAt > 3000) return { ok: false, error: 'No live RTDE data: cannot capture a point (UR GO never guesses a position).' };
+    const pose = s.values.actual_TCP_pose; const q = s.values.actual_q;
+    if (!Array.isArray(pose) || pose.length !== 6) return { ok: false, error: 'This controller does not provide actual_TCP_pose over RTDE.' };
+    const point: TaughtPoint = { name: id, pose: (pose as number[]).map((x) => Math.round(x * 1e5) / 1e5), joints: Array.isArray(q) ? (q as number[]).map((x) => Math.round(x * 1e5) / 1e5) : undefined, capturedAt: new Date().toISOString(), origin: st.origin };
+    this.taught.set(id, point); this.audit.write(actor, 'taught.capture', 'ok', { name: id, origin: st.origin }); return { ok: true, point };
+  }
+  removeTaughtPoint(name: string, actor = 'api'): boolean { assertOperationAllowed('taught.remove'); const ok = this.taught.delete(name); this.audit.write(actor, 'taught.remove', ok ? 'ok' : 'denied', { name }); return ok; }
+  listTaughtPoints(): TaughtPoint[] { assertOperationAllowed('taught.list'); return [...this.taught.values()]; }
+
+  programErrors(): { available: boolean; programName?: string; findings: ProgramFinding[]; note: string } {
+    assertOperationAllowed('program.errors');
+    const pg = this.stores.program; if (!pg) return { available: false, findings: [], note: 'No program text imported: UR GO cannot look for errors in a program it has not seen (RTDE/Dashboard do not expose program content).' };
+    return { available: true, programName: pg.name, findings: checkProgramErrors(pg.model, pg.text), note: pg.userMarkedComplete ? 'Static analysis of the imported text. UR GO cannot run the program, so absence of findings does not prove it is correct.' : 'PARTIAL text: findings may be incomplete or false positives (e.g. variables defined elsewhere).' };
+  }
+  proposeErrorFixes(actor = 'api') {
+    assertOperationAllowed('program.fix_proposal');
+    const pg = this.stores.program; if (!pg) return { ok: false as const, error: 'No program text imported.' };
+    const found = checkProgramErrors(pg.model, pg.text); const fixed = applySafeFixes(pg.text, found);
+    if (!fixed.applied.length) return { ok: false as const, error: 'No mechanical fixes are available. The remaining findings need a person (see the list).' };
+    const notes = fixed.applied.map((f) => `Fixes ${f.code} at line ${f.line}: ${f.suggestion}`); const left = found.filter((f) => !f.autoFixable).length; if (left) notes.push(`${left} finding(s) are NOT fixed automatically and still need a person.`);
+    const pr = this.proposals.createFromTexts('fix', pg.name, pg.text, fixed.text, notes);
+    this.audit.write(actor, 'program.fix_proposal', 'ok', { id: pr.id, fixes: fixed.applied.length }); return { ok: true as const, proposal: pr };
+  }
+  /** Natural language -> template parameters. The model only fills parameters; it cannot invent poses. Compilation stays deterministic. */
+  async routineFromText(text: string, actor = 'api') {
+    assertOperationAllowed('routine.from_text');
+    const s = sanitizeUserText(text, this.get().security.maxMessageChars); if (!s.ok) return { ok: false as const, error: s.error };
+    let res: ModelResolution; try { res = await this.resolveModel(); } catch (e) { return { ok: false as const, error: e instanceof Error ? e.message : String(e) }; }
+    if (!res.selected) return { ok: false as const, error: res.reason ?? 'No Qwen model available' };
+    const cat = listTemplates().map((t) => `- ${t.id}: ${t.description}\n  params: ${t.params.map((p) => `${p.key}(${p.type}${p.required ? ',required' : ''})`).join(', ')}`).join('\n');
+    const names = [...this.taught.keys()];
+    const sys = ['You turn a request into parameters for ONE robot routine template. Reply ONLY with JSON: {"template": "<id>", "params": {...}, "notes": "<short>"}.', 'Rules: use only the templates and parameter keys listed. NEVER invent poses, coordinates, payloads or I/O numbers: include a value only if the user stated it. For poses use ONLY the taught point names given, written as "@name". Omit anything unknown.', 'Templates:\n' + cat, 'Taught points available: ' + (names.length ? names.map((n) => '@' + n).join(', ') : '(none)')].join('\n');
+    let raw = ''; try { for await (const ch of this.provider.chatStream([{ role: 'system', content: sys }, { role: 'user', content: s.text }], { model: res.selected, temperature: 0, think: false, format: 'json', numCtx: this.get().ai.numCtx })) if (ch.content) raw += ch.content; }
+    catch (e) { return { ok: false as const, error: e instanceof Error ? e.message : String(e) }; }
+    let j: any; try { j = JSON.parse(raw); } catch { return { ok: false as const, error: 'The model did not return valid JSON; nothing was generated.' }; }
+    const t = typeof j?.template === 'string' ? getTemplate(j.template) : undefined; if (!t) return { ok: false as const, error: 'The model did not pick a known template.', raw: raw.slice(0, 300) };
+    const userNums = new Set((s.text.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number)); const dropped: string[] = []; const params: Record<string, unknown> = {};
+    const poseOk = (v: unknown): boolean => (typeof v === 'string' && v.startsWith('@') && this.taught.has(v.slice(1))) || (Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === 'number' && userNums.has(x)));
+    for (const d of t.params) {
+      const v = j.params?.[d.key]; if (v === undefined || v === null) continue;
+      if (d.type === 'pose' && !poseOk(v)) { dropped.push(`${d.key}: not a taught point or a pose the user typed - dropped`); continue; }
+      if (d.type === 'poselist') { if (!Array.isArray(v) || !v.every((x) => poseOk(x))) { dropped.push(`${d.key}: contains invented poses - dropped`); continue; } }
+      if ((d.type === 'vec3' || d.type === 'joints') && !(Array.isArray(v) && v.every((x) => typeof x === 'number' && userNums.has(x)))) { dropped.push(`${d.key}: values were not stated by the user - dropped`); continue; }
+      if ((d.type === 'number' || d.type === 'integer') && typeof v === 'number' && !userNums.has(v)) { dropped.push(`${d.key}: ${v} was not stated by the user - dropped`); continue; }
+      params[d.key] = v;
+    }
+    const missing = t.params.filter((d) => d.required && params[d.key] === undefined).map((d) => d.key);
+    this.audit.write(actor, 'routine.from_text', 'ok', { template: t.id, missing: missing.length, dropped: dropped.length });
+    return { ok: true as const, template: t.id, params, missing, dropped, notes: typeof j.notes === 'string' ? j.notes.slice(0, 300) : '', model: res.selected, compile: compileRoutine(t.id, params, this.compileOpts()) };
+  }
+
   events(): RobotEvent[] { return this.monitor.getEvents(); }
 
   importProgramText(name: string, text: string, complete: boolean, actor = 'api') {

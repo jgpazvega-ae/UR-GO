@@ -34,6 +34,11 @@ public class ViewsAndPanelTest {
         assertEquals("REPORT", Views.protectiveStop(MiniJson.parse("{\"text\":\"REPORT\"}")));
         assertEquals("No protective stop recorded.", Views.protectiveStop(MiniJson.parse("{\"report\":null,\"message\":\"No protective stop recorded.\"}")));
     }
+    @Test public void errorsViewListsFindingsAndNeverClaimsToEditThePrograms() {
+        String t = Views.errors(MiniJson.parse("{\"available\":true,\"note\":\"Static analysis\",\"findings\":[{\"severity\":\"error\",\"line\":5,\"message\":\"Infinite loop\",\"why\":\"hangs\",\"suggestion\":\"add sync()\",\"autoFixable\":true}]}"));
+        assertTrue(t, t.contains("[error] line 5 - Infinite loop") && t.contains("Why:        hangs") && t.contains("(mechanical fix available)") && t.contains("never edits the program"));
+        assertTrue(Views.errors(MiniJson.parse("{\"available\":true,\"note\":\"n\",\"findings\":[]}")).contains("No findings."));
+    }
     @Test public void panelConstructsHeadlessWithoutTouchingTheNetwork() {
         UrGoPanel p = new UrGoPanel(new UrGoClient("http://127.0.0.1:9", ""), (title, initial, cb) -> cb.onText("x"));
         assertNotNull(p); p.stopPolling();

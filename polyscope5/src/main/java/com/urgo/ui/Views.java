@@ -75,6 +75,21 @@ public final class Views {
         return b.toString();
     }
 
+    /** Static-analysis findings for the imported program (GET program/errors). Read-only; fixes are proposed and approved in the Core UI. */
+    public static String errors(Object rep) {
+        StringBuilder b = new StringBuilder(MiniJson.str(rep, "note", "")).append("\n\n");
+        List<Object> fs = MiniJson.list(rep, "findings");
+        if (fs.isEmpty()) b.append(Boolean.TRUE.equals(MiniJson.path(rep, "available")) ? "No findings.\n" : "");
+        int n = 1;
+        for (Object f : fs) {
+            b.append(n++).append(". [").append(MiniJson.str(f, "severity", "")).append("] line ").append(MiniJson.str(f, "line", "?")).append(" - ").append(MiniJson.str(f, "message", "")).append('\n')
+             .append("   Why:        ").append(MiniJson.str(f, "why", "")).append('\n')
+             .append("   Suggestion: ").append(MiniJson.str(f, "suggestion", "")).append(Boolean.TRUE.equals(MiniJson.path(f, "autoFixable")) ? "  (mechanical fix available)" : "").append("\n\n");
+        }
+        b.append("UR GO never edits the program on the controller. Fix proposals need your approval in the UR GO web interface (Optimization), and you load the result yourself.\n");
+        return b.toString();
+    }
+
     public static String installation(Object rep) {
         StringBuilder b = new StringBuilder(MiniJson.str(rep, "disclaimer", "")).append("\n\n== Findings ==\n");
         for (Object f : MiniJson.list(rep, "findings")) {

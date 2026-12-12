@@ -66,6 +66,7 @@ figcaption{font-size:8.5pt;color:#5b6b7a;margin-top:1mm}
 <tr><td>Cliente PolyScope 5 (panel Swing)</td><td><span class="tag ok">Probado</span> (15 pruebas Maven; ejecutado en pantalla virtual)</td></tr>
 <tr><td>URCap PolyScope 5 (<code>.urcap</code>)</td><td><span class="tag nt">No probado</span> — escrito sin acceso al SDK de UR; nunca compilado</td></tr>
 <tr><td>URCap PolyScope X (<code>.urcapx</code>) e imagen Docker</td><td><span class="tag nt">No probado</span> — manifest y componente escritos desde la documentación, sin validar con el SDK</td></tr>
+<tr><td>Rutinas y corrección de errores (Core, API, interfaz)</td><td><span class="tag ok">Probado</span> con pruebas automáticas (85 en total) contra el simulador; los programas generados no se han ejecutado en URSim</td></tr>
 <tr><td>Robot real / URSim</td><td><span class="tag pl">Planificado</span> — sin pruebas</td></tr></table>
 <p>Hasta que se prueben en su robot, trate toda lectura como <b>no certificada</b> y no tome decisiones de seguridad basándose únicamente en UR GO.</p>
 
@@ -160,6 +161,20 @@ npm start</pre>
 <h2>10. Base de conocimiento</h2>
 <p>En Ajustes → «Base de conocimiento» pegue texto (manuales, procedimientos internos) con un nombre de fuente. UR GO lo divide en fragmentos y los usa para responder con citas <code>[S1]</code>, <code>[S2]</code>… que remiten al documento. Se actualiza sin recompilar nada. Formatos admitidos hoy: <b>texto y Markdown</b>; la importación directa de PDF está planificada, no implementada. Con <code>nomic-embed-text</code> instalado la búsqueda es semántica; sin él, léxica.</p>
 
+<h2>Rutinas (plantillas) y corrección asistida de errores</h2>
+<p>La sección <b>Rutinas</b> genera programas a partir de plantillas: <b>Pick and place</b>, <b>Palletizing</b> (paletizado) y <b>Screw driving</b> (atornillado). El flujo es siempre el mismo:</p>
+<ol><li><b>Enseñar puntos:</b> mueva el robot usted mismo a la posición deseada y pulse <b>Capture current pose</b>. UR GO solo <i>lee</i> la pose actual; nunca mueve el robot. Cada punto indica si viene de datos reales o simulados.</li>
+<li><b>Rellenar la plantilla</b> (o describirla con palabras y pulsar <b>Fill the form with AI</b>). La IA solo propone parámetros que usted dijo; no inventa poses, cargas ni números de E/S, y lista lo que falta.</li>
+<li><b>Preview script</b> genera el programa. Un compilador determinista valida los parámetros y limita la velocidad (≤ 0,25 m/s) y la aceleración, comprueba la carga frente a la carga nominal del modelo y que cada punto esté dentro del alcance del robot. Todo lo limitado se avisa.</li>
+<li><b>Create proposal</b> guarda la propuesta. Se aprueba y exporta en <b>Optimización</b> con la frase <code>APPROVE &lt;id&gt;</code>.</li>
+<li><b>Usted</b> carga el archivo en PolyScope tras probarlo en URSim y a velocidad reducida, con el paro de emergencia al alcance.</li></ol>
+<div class="box warn">Los programas generados <b>no se han ejecutado</b> en URSim ni en un controlador. Los desplazamientos de aproximación suponen la herramienta apuntando hacia abajo en el eje Z de la base, y el patrón de paletizado sigue el sistema de coordenadas de la base. Verifique ambas cosas.</div>
+<h3>Búsqueda y corrección de errores</h3>
+<p>En <b>Análisis de programa</b> aparece «Errors found by static analysis» para el programa importado: bloques sin cerrar, bucles infinitos sin <code>sync()</code> / <code>sleep()</code>, destinos de movimiento no definidos, velocidades o aceleraciones no positivas, radios negativos, esperas muy largas y movimiento sin <code>set_payload()</code>. El mismo listado está en la pestaña <b>Errors</b> del panel de PolyScope 5 (conectado al Core).</p>
+<p>La corrección es <b>asistida</b>: solo los arreglos mecánicos y neutrales (hoy, insertar <code>sync()</code> en un bucle ocupado) se ofrecen como propuesta con diff y nota de reversión; el resto lo decide una persona. Nada se aplica al controlador, y UR GO no apaga ni enciende el brazo.</p>
+<figure><img src="img/program_errors.png"><figcaption>Figura 9. Errores detectados en un programa de ejemplo (datos simulados).</figcaption></figure>
+<p>Qué no existe (por decisión): la corrección automática sin aprobación y el apagado automático del brazo. La ejecución supervisada es una decisión futura que requiere revisión de seguridad (ver <code>ARCHITECTURE_DECISIONS.md</code>, puntos 13 y 14).</p>
+
 <h2>11. PolyScope 5 y PolyScope X</h2>
 <table><tr><th></th><th>PolyScope 5</th><th>PolyScope X</th></tr>
 <tr><td>Interfaz</td><td>URCap Java con panel Swing (cliente ligero del Core)</td><td>URCap TypeScript: contenedor backend + componente web</td></tr>
@@ -201,6 +216,7 @@ npm start</pre>
 <h2>15. Limitaciones conocidas y funciones planificadas</h2>
 <ul><li>Validación únicamente contra simulador; sin pruebas en URSim ni robot real.</li>
 <li>URCaps sin compilar/validar con los SDK oficiales (PS5 y PSX); no hay imagen Docker construida.</li>
+<li>Rutinas: los programas generados no se han probado en URSim ni en robot real; no hay vista 3D ni estimación de tiempo de ciclo todavía.</li>
 <li><b>Planificado, no implementado:</b> lectura de errores y avisos activos del controlador; análisis de archivos <code>.urp</code> / <code>.urpx</code>; importación de PDF; instalación en XML; herramientas de solo lectura para el modelo.</li>
 <li>La interfaz está parcialmente traducida al español (menús y avisos principales; botones y varios textos siguen en inglés).</li>
 <li>Calidad de las respuestas verificada solo con un modelo de 0.6B.</li></ul>

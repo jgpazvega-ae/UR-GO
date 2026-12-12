@@ -136,3 +136,48 @@ test('proposal flow over HTTP: needs imported program, human phrase to approve, 
 test('the UI is served and references only relative API paths', async () => {
   const s = await stack(); try { const html = await (await fetch(s.base + '/')).text(); assert.match(html, /UR GO/); const js = await (await fetch(s.base + '/app.js')).text(); assert.doesNotMatch(js, /fetch\('\/api/); assert.match(js, /'api\/'/); } finally { await s.close(); }
 });
+
+// ---------- routines (templates), taught points, program errors ----------
+const post = (base: string, p: string, body: unknown) => fetch(base + p, { method: 'POST', body: JSON.stringify(body) });
+const rbase = { payloadKg: 1, payloadCogM: [0, 0, 0.05], gripperOutput: 0 };
+
+test('routines over HTTP: teach (read-only) -> compile -> propose -> human approval -> export; nothing reaches the controller', async () => {
+  const s = await stack(); try {
+    const t = await (await fetch(s.base + '/api/routines/templates')).json(); assert.equal(t.templates.length, 3);
+    const a = await post(s.base, '/api/taught', { name: 'pickA' }); assert.equal(a.status, 201); const ja = await a.json(); assert.equal(ja.point.origin, 'simulated'); assert.equal(ja.point.pose.length, 6);
+    assert.equal((await post(s.base, '/api/taught', { name: '../x' })).status, 409);
+    await post(s.base, '/api/taught', { name: 'placeB' });
+    const bad = await post(s.base, '/api/routines/compile', { templateId: 'pick_place', params: { ...rbase, pickPose: '@pickA' } }); assert.equal(bad.status, 422); assert.ok((await bad.json()).errors.some((e: string) => /placePose/.test(e)));
+    const ok = await post(s.base, '/api/routines/compile', { templateId: 'pick_place', params: { ...rbase, pickPose: '@pickA', placePose: '@placeB' } }); assert.equal(ok.status, 200);
+    const j = await ok.json(); assert.ok(j.warnings.some((w: string) => /SIMULATED/.test(w)), 'simulated taught points are flagged'); assert.match(j.script, /ADVISORY ONLY/);
+    const pr = await post(s.base, '/api/routines/propose', { templateId: 'pick_place', params: { ...rbase, pickPose: '@pickA', placePose: '@placeB' } }); assert.equal(pr.status, 201); const p = (await pr.json()).proposal; assert.equal(p.kind, 'routine');
+    assert.equal((await fetch(s.base + `/api/proposals/${p.id}/export`, { method: 'POST' })).status, 400, 'cannot export before approval');
+    assert.equal((await post(s.base, `/api/proposals/${p.id}/approve`, { by: 'Ana', confirmation: `APPROVE ${p.id}` })).status, 200);
+    const ex = await post(s.base, `/api/proposals/${p.id}/export`, {}); assert.equal(ex.status, 200); const exj = await ex.json(); assert.ok(fs.readFileSync(path.join(exj.dir, 'PROPOSED.script'), 'utf8').includes('def ur_go_pick_place'));
+    assert.ok(s.mock.commandsReceived.every((c) => (DASHBOARD_READ_ONLY_COMMANDS as readonly string[]).includes(c)), 'controller only ever saw read-only queries');
+  } finally { await s.close(); }
+});
+
+test('taught points need live RTDE (never guessed); program errors are found and mechanically fixed only after approval', async () => {
+  const off = await stack({ robot: false }); try { assert.equal((await post(off.base, '/api/taught', { name: 'p1' })).status, 409); } finally { await off.close(); }
+  const s = await stack(); try {
+    assert.equal((await (await fetch(s.base + '/api/program/errors')).json()).available, false);
+    const prog = 'def p():\n  movej([0,0,0,0,0,0], a=1.0, v=0.5)\n  while True:\n    x = 1\n  end\nend';
+    await post(s.base, '/api/program/import', { name: 'busy.script', text: prog, complete: true });
+    const e = await (await fetch(s.base + '/api/program/errors')).json(); assert.ok(e.findings.some((f: any) => f.code === 'busy_loop' && f.autoFixable));
+    const fx = await post(s.base, '/api/program/fix', {}); assert.equal(fx.status, 201); const p = (await fx.json()).proposal; assert.equal(p.kind, 'fix'); assert.match(p.proposedText, /sync\(\)/); assert.equal(p.originalText, prog.replace(/\r/g, ''));
+    assert.equal((await post(s.base, `/api/proposals/${p.id}/approve`, { by: 'Ana', confirmation: 'yes' })).status, 400);
+  } finally { await s.close(); }
+});
+
+test('natural language -> routine parameters: the model cannot invent poses or values; result is validated by the deterministic compiler', async () => {
+  const reply = () => JSON.stringify({ template: 'pick_place', params: { pickPose: '@pickA', placePose: [9, 9, 9, 0, 0, 0], payloadKg: 1, payloadCogM: [0, 0, 0.05], gripperOutput: 3, cycles: 7, speedMs: 0.9 }, notes: 'ok' });
+  const s = await stack({ ollama: { reply } }); try {
+    await post(s.base, '/api/taught', { name: 'pickA' });
+    const r = await post(s.base, '/api/routines/from-text', { text: 'Pick at pickA and place; payload 1 kg with cog 0, 0, 0.05; gripper output 3; 7 cycles' }); assert.equal(r.status, 200); const j = await r.json();
+    assert.equal(j.template, 'pick_place'); assert.equal(j.params.pickPose, '@pickA'); assert.equal(j.params.cycles, 7); assert.equal(j.params.gripperOutput, 3);
+    assert.equal(j.params.placePose, undefined, 'invented pose dropped'); assert.equal(j.params.speedMs, undefined, 'unstated value dropped'); assert.ok(j.missing.includes('placePose')); assert.ok(j.dropped.length >= 2);
+    assert.equal(j.compile.ok, false, 'incomplete -> not compiled, missing info is reported');
+  } finally { await s.close(); }
+  const bad = await stack({ ollama: { reply: () => 'not json' } }); try { assert.equal((await post(bad.base, '/api/routines/from-text', { text: 'palletize' })).status, 422); } finally { await bad.close(); }
+});

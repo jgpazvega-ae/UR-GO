@@ -1,12 +1,12 @@
 'use strict';
 /* UR GO UI - dependency-free, touch friendly. Uses RELATIVE api/ URLs so it works behind any ingress prefix. */
 const I18N = {
-  en: { chat: 'Chat', status: 'Robot status', live: 'Live monitoring', program: 'Program analysis', install: 'Installation', pstop: 'Protective stops', optim: 'Optimization', settings: 'Settings', send: 'Send', clear: 'Clear', ph: 'Ask UR GO…', stop: 'Stop' },
-  es: { chat: 'Chat', status: 'Estado del robot', live: 'Monitoreo en vivo', program: 'Análisis de programa', install: 'Instalación', pstop: 'Paros protectores', optim: 'Optimización', settings: 'Ajustes', send: 'Enviar', clear: 'Limpiar', ph: 'Pregunta a UR GO…', stop: 'Detener' },
+  en: { chat: 'Chat', status: 'Robot status', live: 'Live monitoring', program: 'Program analysis', install: 'Installation', pstop: 'Protective stops', optim: 'Optimization', routines: 'Routines', settings: 'Settings', send: 'Send', clear: 'Clear', ph: 'Ask UR GO…', stop: 'Stop' },
+  es: { chat: 'Chat', status: 'Estado del robot', live: 'Monitoreo en vivo', program: 'Análisis de programa', install: 'Instalación', pstop: 'Paros protectores', optim: 'Optimización', routines: 'Rutinas', settings: 'Ajustes', send: 'Enviar', clear: 'Limpiar', ph: 'Pregunta a UR GO…', stop: 'Detener' },
 };
 let lang = localStorage.getItem('urgo.lang') || ((navigator.language || 'en').startsWith('es') ? 'es' : 'en');
 const T = (k) => I18N[lang][k] || k;
-const SECTIONS = [['chat', '💬'], ['status', '🤖'], ['live', '📈'], ['program', '📄'], ['install', '🔧'], ['pstop', '⛔'], ['optim', '⚡'], ['settings', '⚙']];
+const SECTIONS = [['chat', '💬'], ['status', '🤖'], ['live', '📈'], ['program', '📄'], ['install', '🔧'], ['pstop', '⛔'], ['optim', '⚡'], ['routines', '🧩'], ['settings', '⚙']];
 const $ = (s, r = document) => r.querySelector(s);
 function fill(el, ...kids) { el.replaceChildren(...kids.flat(Infinity).filter((k) => k != null && k !== false)); }
 function h(tag, attrs, ...kids) { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs || {})) { if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (v !== false && v != null) e.setAttribute(k, v); } for (const kid of kids.flat()) if (kid != null) e.append(kid.nodeType ? kid : document.createTextNode(String(kid))); return e; }
@@ -80,6 +80,15 @@ async function send() {
 function provBadge(f) { return h('span', { class: 'badge ' + f.provenance }, f.provenance === 'unavailable' ? 'n/a' : f.provenance.replace('_robot', '')); }
 function factList(group) { return h('div', { class: 'grid' }, Object.values(group).map((f) => h('div', { class: 'kv' }, h('div', { class: 'k' }, f.label, provBadge(f)), h('div', { class: 'v' + (f.value === null ? ' unavail' : '') }, f.value === null ? 'unavailable' : (typeof f.value === 'object' ? JSON.stringify(f.value) : String(f.value))), f.note && f.value === null ? h('div', { class: 'k', style: 'grid-column:1/3' }, f.note) : null))); }
 function banners(ctx) { return [ctx.dataOrigin === 'simulated' ? h('div', { class: 'banner sim' }, '◆ ' + ctx.originNote) : null]; }
+async function errorsCard() {
+  const e = await getJson('program/errors');
+  const fixable = e.findings.filter((f) => f.autoFixable).length;
+  return h('div', { class: 'card' }, h('h3', {}, 'Errors found by static analysis'), h('div', { class: 'banner safety' }, e.note),
+    e.findings.length ? e.findings.map((f) => h('div', { class: 'kv' }, h('div', { class: 'k' }, h('span', { class: 'badge ' + (f.severity === 'error' ? 'unavailable' : 'program') }, f.severity), ` line ${f.line} · ${f.code}`), h('div', {}, f.message), h('div', { class: 'k' }, 'Why: ' + f.why), h('div', { class: 'k' }, 'Suggestion: ' + f.suggestion + (f.autoFixable ? ' (mechanical fix available)' : '')))) : h('div', {}, e.available ? 'No findings.' : ''),
+    fixable ? h('button', { class: 'btn primary', onclick: async () => { const r = await api('program/fix', { method: 'POST', body: {} }); const j = await r.json(); alert(r.ok ? 'Fix proposal ' + j.proposal.id + ' created. Review the diff and approve it in the Optimization section; nothing is sent to the robot.' : j.error); } }, `Propose the ${fixable} mechanical fix(es) (needs your approval)`) : null);
+}
+const routineState = { tpl: null, vals: {}, result: null };
+const parseVal = (d, s) => { s = String(s).trim(); if (s === '') return undefined; if (d.type === 'number' || d.type === 'integer') return Number(s); if (d.type === 'boolean') return s === 'true'; if (d.type === 'enum' || d.type === 'string') return s; if (s.startsWith('@')) return s; try { return JSON.parse(s); } catch { return s; } };
 const render = {
   async chat() { /* static */ },
   async status() {
@@ -104,7 +113,31 @@ const render = {
     fill(v, h('h2', {}, T('program')), h('div', { class: 'banner safety' }, 'Advisory only. UR GO cannot read program content from the controller through RTDE/Dashboard; import an exported URScript to analyse it.'),
       h('div', { class: 'card' }, h('b', {}, 'Context: ' + ctx.program.levelLabel), h('div', {}, ctx.program.caveat)),
       h('div', { class: 'card' }, h('label', {}, 'Program name'), name, h('label', {}, 'URScript'), ta, file, h('div', { class: 'row' }, h('label', {}, cb, ' This is the COMPLETE program'), h('button', { class: 'btn primary', onclick: async () => { const r = await api('program/import', { method: 'POST', body: { name: name.value, text: ta.value, complete: cb.checked } }); if (!r.ok) alert((await r.json()).error); else { refreshStatus(); render.program(); } } }, 'Import & analyse'))),
+      await errorsCard(),
       h('h3', {}, 'Structure'), h('div', { class: 'card' }, Object.entries(rep.summary).map(([k, x]) => h('div', {}, `${k}: ${x}`))), rep.completenessWarning ? h('div', { class: 'banner' }, rep.completenessWarning) : null);
+  },
+  async routines() {
+    const v = $('#view-routines'); const { templates } = await getJson('routines/templates'); const taught = (await getJson('taught')).points;
+    if (!routineState.tpl) routineState.tpl = templates[0].id; const tpl = templates.find((t) => t.id === routineState.tpl);
+    const inputs = {};
+    const form = tpl.params.map((d) => { const cur = routineState.vals[d.key]; const val = cur === undefined ? (d.default !== undefined ? JSON.stringify(d.default).replace(/^"|"$/g, '') : '') : cur; let inp;
+      if (d.type === 'boolean') inp = h('select', {}, ['true', 'false'].map((o) => h('option', { value: o, selected: String(val) === o }, o)));
+      else if (d.type === 'enum') inp = h('select', {}, d.options.map((o) => h('option', { value: o, selected: val === o }, o)));
+      else { inp = h('input', { type: 'text', value: String(val), placeholder: d.type === 'pose' ? '@pointName or [x,y,z,rx,ry,rz]' : d.type === 'poselist' ? '["@a","@b"] or [[…],[…]]' : d.type === 'joints' ? '[q1..q6] rad' : d.type === 'vec3' ? '[x,y,z] m' : '' }); }
+      inputs[d.key] = inp; return h('div', { class: 'kv' }, h('div', { class: 'k' }, d.label + (d.required ? ' *' : '') + (d.unit ? ` (${d.unit})` : '') + ` · ${d.key}`), inp, d.help ? h('div', { class: 'k' }, d.help) : null); });
+    const collect = () => { const o = {}; for (const d of tpl.params) { const x = parseVal(d, inputs[d.key].value); if (x !== undefined) o[d.key] = x; } routineState.vals = Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.value])); return o; };
+    const nl = h('textarea', { placeholder: 'e.g. "Pick at pickA and place at placeB, 5 cycles, payload 1.2 kg…"' });
+    const out = h('div', {});
+    const show = (r, ok) => fill(out, ok ? [h('div', { class: 'banner safety' }, 'Advisory text. Nothing has been sent to the robot.'), r.clamps?.length ? h('div', { class: 'banner' }, 'Limited for safety: ' + r.clamps.join('; ')) : null, r.warnings?.map((w) => h('div', { class: 'banner' }, '⚠ ' + w)), h('pre', { class: 'code' }, r.script)] : h('div', { class: 'banner' }, (r.errors || [r.error]).map((e) => h('div', {}, '✖ ' + e))));
+    fill(v, h('h2', {}, T('routines')), h('div', { class: 'banner safety' }, 'UR GO generates routines as reviewable text with speed/payload/reach limits. It does not move the robot: you approve the proposal (Optimization section), load the file yourself, test in simulation and at reduced speed.'),
+      h('div', { class: 'card' }, h('h3', {}, 'Teach points (reads the live pose; never moves the robot)'),
+        h('div', {}, taught.length ? taught.map((p) => h('div', { class: 'k' }, `@${p.name} → [${p.pose.join(', ')}] · ${p.origin}`, ' ', h('button', { class: 'btn', onclick: async () => { await api('taught/' + p.name, { method: 'DELETE' }); render.routines(); } }, '✕'))) : 'No points yet.'),
+        (() => { const n = h('input', { type: 'text', placeholder: 'point name, e.g. pickA' }); return h('div', { class: 'row' }, n, h('button', { class: 'btn primary', onclick: async () => { const r = await api('taught', { method: 'POST', body: { name: n.value } }); const j = await r.json(); if (!r.ok) alert(j.error); render.routines(); } }, 'Capture current pose')); })()),
+      h('div', { class: 'card' }, h('h3', {}, 'Describe it in words (the AI only fills parameters)'), nl, h('button', { class: 'btn', onclick: async () => { const r = await api('routines/from-text', { method: 'POST', body: { text: nl.value } }); const j = await r.json(); if (!r.ok) { show(j, false); return; } routineState.tpl = j.template; routineState.vals = Object.fromEntries(Object.entries(j.params).map(([k, x]) => [k, typeof x === 'string' ? x : JSON.stringify(x)])); await render.routines(); fill($('#view-routines #out'), h('div', { class: 'banner' }, 'Missing: ' + (j.missing.join(', ') || 'nothing'), j.dropped.length ? ' · Dropped (not stated by you): ' + j.dropped.join('; ') : '')); } }, 'Fill the form with AI')),
+      h('div', { class: 'card' }, h('h3', {}, 'Template'), h('select', { onchange: (e) => { routineState.tpl = e.target.value; routineState.vals = {}; render.routines(); } }, templates.map((t) => h('option', { value: t.id, selected: t.id === tpl.id }, `${t.name} (${t.category})`))), h('div', { class: 'k' }, tpl.description), form,
+        h('div', { class: 'row' }, h('button', { class: 'btn', onclick: async () => { const r = await api('routines/compile', { method: 'POST', body: { templateId: tpl.id, params: collect() } }); show(await r.json(), r.ok); } }, 'Preview script'),
+          h('button', { class: 'btn primary', onclick: async () => { const r = await api('routines/propose', { method: 'POST', body: { templateId: tpl.id, params: collect() } }); const j = await r.json(); if (r.ok) { show({ ...j.proposal, script: j.proposal.proposedText, warnings: j.warnings, clamps: j.clamps }, true); alert('Proposal ' + j.proposal.id + ' created. Approve and export it in the Optimization section.'); } else show(j, false); } }, 'Create proposal (needs approval)'))),
+      h('div', { id: 'out' }, out));
   },
   async install() {
     const v = $('#view-install'); const rep = await getJson('installation/review');

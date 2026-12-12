@@ -8,6 +8,7 @@ Read first, in order: `DEVELOPMENT_STATUS.md` â†’ `ARCHITECTURE_DECISIONS.md` â†
 - Dashboard and Robot API access go through the allowlists in `robot/dashboard/`. Extending an allowlist needs an ADR **and** a test asserting the traffic.
 - Every proposed modification needs explicit human approval (`APPROVE <id>`); nothing is sent to the controller.
 - Simulated data must always be labelled simulated. Never present mock output as real robot data.
+- Generated routines are produced by the deterministic compiler in `core/routines/`; the LLM may only fill parameters and must never supply poses/values the user did not state. Generated text must pass the static checker, be clamped to the motion limits, and is only exported after human approval. No auto-apply, no auto power-off.
 - Never fabricate: unknown stays `unavailable`/`missing`; provenance tags stay truthful.
 
 ## Reporting rules
