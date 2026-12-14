@@ -21,18 +21,21 @@ public class UrGoPanel extends JPanel {
     private UrlListener urlListener;
     public void setUrlListener(UrlListener l) { this.urlListener = l; }
 
-    private static final Font BASE = new Font(Font.SANS_SERIF, Font.PLAIN, 18);
-    private static final Font MONO = new Font(Font.MONOSPACED, Font.PLAIN, 16);
-    private static final Color ACCENT = new Color(0, 163, 224);
+    private static final Font BASE = Theme.BASE;
+    private static final Font MONO = Theme.MONO;
 
     private final UrGoClient client;
     private final TextEntry textEntry;
-    private final JLabel header = new JLabel("UR GO - connecting…");
+    private final Theme.Chip chipCore = new Theme.Chip("Core: connecting…", Theme.MUTED);
+    private final Theme.Chip chipAi = new Theme.Chip("AI: -", Theme.MUTED);
+    private final Theme.Chip chipRobot = new Theme.Chip("Robot: -", Theme.MUTED);
+    private final Theme.Chip chipSim = new Theme.Chip("SIMULATED DATA", Theme.WARN);
+    private final JPanel chips = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
     private AiSetupPanel aiSetup;
-    private final JTextArea transcript = area(BASE);
+    private final JTextPane transcript = new JTextPane();
     private final JLabel inputPreview = new JLabel(" ");
-    private final JButton send = btn("Send");
-    private final JButton stop = btn("Stop");
+    private final JButton send = Theme.primary("Send");
+    private final JButton stop = Theme.secondary("Stop");
     private final Map<String, JTextArea> views = new LinkedHashMap<String, JTextArea>();
     private String pending = "";
     private volatile boolean busy;
@@ -41,16 +44,23 @@ public class UrGoPanel extends JPanel {
     public UrGoPanel(UrGoClient client, TextEntry textEntry) {
         this.client = client;
         this.textEntry = textEntry;
-        setLayout(new BorderLayout(6, 6));
-        setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
+        setLayout(new BorderLayout(0, 12));
+        setBackground(Theme.BG);
+        setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
+        initTranscript();
 
-        JPanel top = new JPanel(new BorderLayout());
-        JLabel brand = new JLabel("UR GO  ");
-        brand.setFont(BASE.deriveFont(Font.BOLD, 22f));
-        brand.setForeground(ACCENT);
-        header.setFont(BASE.deriveFont(15f));
-        top.add(brand, BorderLayout.WEST);
-        top.add(header, BorderLayout.CENTER);
+        JPanel top = new Theme.Card(new BorderLayout(12, 0));
+        top.setBorder(BorderFactory.createEmptyBorder(8, 16, 8, 16));
+        JPanel brandBox = new JPanel(new GridLayout(0, 1, 0, 0));
+        brandBox.setOpaque(false);
+        brandBox.add(Theme.label("UR GO", Theme.TITLE, Theme.ACCENT));
+        brandBox.add(Theme.label("Local AI copilot", Theme.SMALL, Theme.MUTED));
+        top.add(brandBox, BorderLayout.WEST);
+        chips.setOpaque(false);
+        Theme.Chip ro = new Theme.Chip("READ-ONLY", Theme.ACCENT);
+        chipSim.setVisible(false);
+        chips.add(chipCore); chips.add(chipAi); chips.add(chipRobot); chips.add(chipSim); chips.add(ro);
+        top.add(chips, BorderLayout.CENTER);
         add(top, BorderLayout.NORTH);
 
         final TabView tabs = new TabView(BASE);
@@ -65,8 +75,12 @@ public class UrGoPanel extends JPanel {
         tabs.addTab("AI", aiSetupPanel);
         tabs.addTab("Settings", settingsTab());
         tabs.setListener(new TabView.Listener() { public void selected(Component c) { if (c == aiSetupPanel) aiSetupPanel.onShow(); else aiSetupPanel.stop(); refreshCurrent(c); } });
+        JLabel note = Theme.label("  Read-only assistant", Theme.SMALL, new Color(0x8A, 0x98, 0xA8));
+        note.setBorder(BorderFactory.createEmptyBorder(0, 14, 4, 0));
+        tabs.addRailFooter(note);
         add(tabs, BorderLayout.CENTER);
-        append("UR GO: I am your local technical assistant. I am read-only: I do not control the robot or any safety function.\n\n");
+        append("UR GO\n", "who");
+        append("I am your local technical assistant. I am read-only: I do not control the robot or any safety function.\n\n", "bot");
     }
 
     private interface Fmt { String f(Object json); }
@@ -80,41 +94,63 @@ public class UrGoPanel extends JPanel {
         return a;
     }
 
-    private static JButton btn(String t) {
-        JButton b = new JButton(t);
-        b.setFont(BASE);
-        b.setPreferredSize(new Dimension(Math.max(110, t.length() * 14), 52));
-        return b;
+    private static JButton btn(String t) { return Theme.secondary(t); }
+
+    private void initTranscript() {
+        transcript.setEditable(false);
+        transcript.setOpaque(false);
+        javax.swing.text.StyledDocument d = transcript.getStyledDocument();
+        javax.swing.text.Style def = javax.swing.text.StyleContext.getDefaultStyleContext().getStyle(javax.swing.text.StyleContext.DEFAULT_STYLE);
+        javax.swing.text.Style bot = d.addStyle("bot", def);
+        javax.swing.text.StyleConstants.setFontFamily(bot, Font.SANS_SERIF); javax.swing.text.StyleConstants.setFontSize(bot, 18); javax.swing.text.StyleConstants.setForeground(bot, Theme.TEXT);
+        javax.swing.text.Style user = d.addStyle("user", bot);
+        javax.swing.text.StyleConstants.setForeground(user, new Color(0x00, 0x5E, 0x86)); javax.swing.text.StyleConstants.setBackground(user, new Color(0xE4, 0xF3, 0xFB));
+        javax.swing.text.Style who = d.addStyle("who", bot);
+        javax.swing.text.StyleConstants.setBold(who, true); javax.swing.text.StyleConstants.setFontSize(who, 13); javax.swing.text.StyleConstants.setForeground(who, Theme.MUTED);
+        javax.swing.text.Style err = d.addStyle("err", bot);
+        javax.swing.text.StyleConstants.setForeground(err, Theme.BAD);
+        javax.swing.text.Style note = d.addStyle("note", bot);
+        javax.swing.text.StyleConstants.setFontSize(note, 14); javax.swing.text.StyleConstants.setForeground(note, Theme.MUTED); javax.swing.text.StyleConstants.setItalic(note, true);
     }
 
     // ---------------- chat ----------------
     private JComponent chatTab() {
-        JPanel p = new JPanel(new BorderLayout(6, 6));
-        p.add(new JScrollPane(transcript), BorderLayout.CENTER);
-        JPanel south = new JPanel(new BorderLayout(6, 6));
-        JPanel sugg = new JPanel(new GridLayout(0, 3, 6, 6));
+        JPanel p = new JPanel(new BorderLayout(0, 10));
+        p.setOpaque(false);
+        JScrollPane sp = new JScrollPane(transcript);
+        sp.setBorder(BorderFactory.createEmptyBorder());
+        sp.setOpaque(false); sp.getViewport().setOpaque(false);
+        Theme.Card chatCard = new Theme.Card(new BorderLayout());
+        chatCard.add(sp, BorderLayout.CENTER);
+        p.add(chatCard, BorderLayout.CENTER);
+        JPanel south = new JPanel(new BorderLayout(0, 10));
+        south.setOpaque(false);
+        JPanel sugg = new JPanel(new GridLayout(0, 3, 8, 8));
+        sugg.setOpaque(false);
         String[] qs = {"Analyze my robot.", "Explain the current program.", "Review the installation.", "Analyze the last protective stop.", "Find potential cycle-time improvements.", "Explain what is happening in real time."};
         for (final String q : qs) {
-            JButton b = btn(q);
-            b.setFont(BASE.deriveFont(14f));
+            JButton b = Theme.secondary(q);
+            b.setFont(Theme.SMALL);
             b.setPreferredSize(new Dimension(180, 44));
             b.addActionListener(new java.awt.event.ActionListener() { public void actionPerformed(java.awt.event.ActionEvent e) { ask(q); } });
             sugg.add(b);
         }
         south.add(sugg, BorderLayout.NORTH);
-        JPanel row = new JPanel(new BorderLayout(6, 6));
-        JButton type = btn("Type…");
+        Theme.Card row = new Theme.Card(new BorderLayout(8, 0));
+        row.setBorder(BorderFactory.createEmptyBorder(8, 10, 8, 10));
+        final JButton type = Theme.secondary("Type…");
         type.addActionListener(new java.awt.event.ActionListener() {
             public void actionPerformed(java.awt.event.ActionEvent e) {
                 textEntry.request(type, "Ask UR GO", pending, new TextEntry.Callback() { public void onText(String t) { pending = t == null ? "" : t; inputPreview.setText(pending.isEmpty() ? " " : pending); } });
             }
         });
         inputPreview.setFont(BASE);
-        inputPreview.setBorder(BorderFactory.createLineBorder(Color.GRAY));
+        inputPreview.setForeground(Theme.TEXT);
+        inputPreview.setBorder(BorderFactory.createEmptyBorder(0, 8, 0, 8));
         send.addActionListener(new java.awt.event.ActionListener() { public void actionPerformed(java.awt.event.ActionEvent e) { String m = pending.trim(); if (!m.isEmpty()) { pending = ""; inputPreview.setText(" "); ask(m); } } });
         stop.addActionListener(new java.awt.event.ActionListener() { public void actionPerformed(java.awt.event.ActionEvent e) { client.cancelChat(); } });
         stop.setEnabled(false);
-        JButton clear = btn("Clear");
+        JButton clear = Theme.secondary("Clear");
         clear.addActionListener(new java.awt.event.ActionListener() {
             public void actionPerformed(java.awt.event.ActionEvent e) {
                 transcript.setText("");
@@ -122,6 +158,7 @@ public class UrGoPanel extends JPanel {
             }
         });
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        buttons.setOpaque(false);
         buttons.add(send); buttons.add(stop); buttons.add(clear);
         row.add(type, BorderLayout.WEST);
         row.add(inputPreview, BorderLayout.CENTER);
@@ -131,7 +168,12 @@ public class UrGoPanel extends JPanel {
         return p;
     }
 
-    private void append(String s) { transcript.append(s); transcript.setCaretPosition(transcript.getDocument().getLength()); }
+    private void append(String s, String style) {
+        javax.swing.text.StyledDocument d = transcript.getStyledDocument();
+        try { d.insertString(d.getLength(), s, d.getStyle(style)); } catch (javax.swing.text.BadLocationException ignored) { }
+        transcript.setCaretPosition(d.getLength());
+    }
+    private void append(String s) { append(s, "bot"); }
 
     /** Sends a question and streams the answer into the transcript. */
     public void ask(final String question) {
@@ -139,7 +181,7 @@ public class UrGoPanel extends JPanel {
         busy = true;
         send.setEnabled(false);
         stop.setEnabled(true);
-        append("You: " + question + "\n\nUR GO: ");
+        append("YOU\n", "who"); append(question + "\n\n", "user"); append("UR GO\n", "who");
         new Thread(new Runnable() {
             public void run() {
                 try {
@@ -149,15 +191,15 @@ public class UrGoPanel extends JPanel {
                             SwingUtilities.invokeLater(new Runnable() {
                                 public void run() {
                                     if ("token".equals(type)) append(MiniJson.str(ev, "text", ""));
-                                    else if ("error".equals(type)) append("\n[!] " + MiniJson.str(ev, "message", "error") + "\n");
-                                    else if ("sources".equals(type)) { StringBuilder s = new StringBuilder("\n\nSources: "); for (Object c : MiniJson.list(ev, "citations")) s.append('[').append(MiniJson.str(c, "tag", "")).append("] ").append(MiniJson.str(c, "source", "")).append(" > ").append(MiniJson.str(c, "section", "")).append("  "); append(s.toString()); }
-                                    else if ("done".equals(type)) { String f = MiniJson.str(ev, "footer", null); append("\n" + (f == null ? "" : "-- " + f + "\n") + "\n"); }
+                                    else if ("error".equals(type)) append("\n[!] " + MiniJson.str(ev, "message", "error") + "\n", "err");
+                                    else if ("sources".equals(type)) { StringBuilder s = new StringBuilder("\n\nSources: "); for (Object c : MiniJson.list(ev, "citations")) s.append('[').append(MiniJson.str(c, "tag", "")).append("] ").append(MiniJson.str(c, "source", "")).append(" > ").append(MiniJson.str(c, "section", "")).append("  "); append(s.toString(), "note"); }
+                                    else if ("done".equals(type)) { String f = MiniJson.str(ev, "footer", null); append("\n"); if (f != null) append(f + "\n", "note"); append("\n"); }
                                 }
                             });
                         }
                     });
                 } catch (final IOException e) {
-                    SwingUtilities.invokeLater(new Runnable() { public void run() { append("\n[!] " + e.getMessage() + "\n\n"); } });
+                    SwingUtilities.invokeLater(new Runnable() { public void run() { append("\n[!] " + e.getMessage() + "\n\n", "err"); } });
                 } finally {
                     busy = false;
                     SwingUtilities.invokeLater(new Runnable() { public void run() { send.setEnabled(true); stop.setEnabled(false); } });
@@ -168,15 +210,28 @@ public class UrGoPanel extends JPanel {
 
     // ---------------- report views ----------------
     private void addView(TabView tabs, final String title, final String path, final Fmt fmt) {
-        JPanel p = new JPanel(new BorderLayout(6, 6));
         JTextArea a = area(MONO);
+        a.setOpaque(false);
         views.put(title, a);
-        p.add(new JScrollPane(a), BorderLayout.CENTER);
-        JButton refresh = btn("Refresh");
+        JScrollPane sp = new JScrollPane(a);
+        sp.setBorder(BorderFactory.createEmptyBorder()); sp.setOpaque(false); sp.getViewport().setOpaque(false);
+        JButton refresh = Theme.primary("Refresh");
         refresh.addActionListener(new java.awt.event.ActionListener() { public void actionPerformed(java.awt.event.ActionEvent e) { load(title, path, fmt); } });
-        p.add(refresh, BorderLayout.SOUTH);
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+        actions.setOpaque(false); actions.add(refresh);
+        JPanel p = Theme.page(title, SUBTITLES.get(title), sp, actions);
         p.putClientProperty("load", new Object[]{title, path, fmt});
         tabs.addTab(title, p);
+    }
+
+    private static final Map<String, String> SUBTITLES = new LinkedHashMap<String, String>();
+    static {
+        SUBTITLES.put("Status", "Verified facts about the connected robot and what is unavailable");
+        SUBTITLES.put("Live", "Real-time state read from the controller");
+        SUBTITLES.put("Program", "Advisory analysis of the current program");
+        SUBTITLES.put("Installation", "Installation review - verify on site");
+        SUBTITLES.put("Prot. stop", "Report on the last protective stop");
+        SUBTITLES.put("Optimize", "Possible cycle-time improvements (advisory only)");
     }
 
     private void refreshCurrent(Component c) {
@@ -197,11 +252,9 @@ public class UrGoPanel extends JPanel {
 
     // ---------------- settings ----------------
     private JComponent settingsTab() {
-        JPanel p = new JPanel(new GridLayout(0, 1, 8, 8));
         final JLabel info = new JLabel(" ");
         info.setFont(BASE);
         final JButton url = btn("Core URL: " + client.getBaseUrl());
-        url.setPreferredSize(new Dimension(600, 52));
         url.addActionListener(new java.awt.event.ActionListener() {
             public void actionPerformed(java.awt.event.ActionEvent e) {
                 textEntry.request(url, "UR GO Core URL (e.g. http://192.168.0.50:8765)", client.getBaseUrl(), new TextEntry.Callback() { public void onText(String t) { if (t != null) { client.setBaseUrl(t); if (urlListener != null) urlListener.onUrlChanged(client.getBaseUrl()); url.setText("Core URL: " + client.getBaseUrl()); } } });
@@ -262,10 +315,20 @@ public class UrGoPanel extends JPanel {
                 });
             }
         });
-        p.add(find); p.add(pair); p.add(url); p.add(token); p.add(test); p.add(pickModel); p.add(info);
-        JPanel wrap = new JPanel(new BorderLayout());
-        wrap.add(p, BorderLayout.NORTH);
-        return wrap;
+        JPanel conn = new JPanel(new GridLayout(0, 2, 10, 10)); conn.setOpaque(false);
+        conn.add(find); conn.add(pair); conn.add(url); conn.add(token);
+        JPanel ai = new JPanel(new GridLayout(0, 2, 10, 10)); ai.setOpaque(false);
+        ai.add(test); ai.add(pickModel);
+        JPanel body = new JPanel(); body.setOpaque(false); body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
+        JLabel h1 = Theme.label("Connection", BASE.deriveFont(Font.BOLD), Theme.TEXT); h1.setAlignmentX(Component.LEFT_ALIGNMENT); body.add(h1); body.add(Box.createVerticalStrut(8)); conn.setAlignmentX(Component.LEFT_ALIGNMENT); body.add(conn);
+        body.add(Box.createVerticalStrut(18));
+        JLabel h2 = Theme.label("Local AI", BASE.deriveFont(Font.BOLD), Theme.TEXT); h2.setAlignmentX(Component.LEFT_ALIGNMENT); body.add(h2); body.add(Box.createVerticalStrut(8)); ai.setAlignmentX(Component.LEFT_ALIGNMENT); body.add(ai);
+        body.add(Box.createVerticalStrut(14));
+        info.setForeground(Theme.MUTED);
+        info.setAlignmentX(Component.LEFT_ALIGNMENT); body.add(info);
+        JPanel wrap = new JPanel(new BorderLayout()); wrap.setOpaque(false);
+        wrap.add(body, BorderLayout.NORTH);
+        return Theme.page("Settings", "Where the UR GO box is and how to reach it", wrap, null);
     }
 
     // ---------------- discovery ----------------
@@ -313,11 +376,28 @@ public class UrGoPanel extends JPanel {
 
     private void refreshHeader() {
         async(new Callable<Object>() { public Object call() throws Exception { return client.status(); } }, new Sink() {
-            public void ok(Object r) { header.setText(Views.header(r)); }
+            public void ok(Object r) { showChips(r); }
             public void fail(String m) {
-                header.setText("UR GO Core unreachable - " + m);
+                chipCore.set("Core unreachable", Theme.BAD);
+                chipAi.set("AI: -", Theme.MUTED); chipRobot.set("Robot: -", Theme.MUTED); chipSim.setVisible(false);
+                chips.setToolTipText("UR GO Core unreachable - " + m);
+                chips.revalidate(); chips.repaint();
                 if (!autoDiscovered) { autoDiscovered = true; discoverNow(null, null); }   // once: the box may simply be at another address
             }
         });
+    }
+
+    private void showChips(Object st) {
+        chipCore.set("Core online", Theme.OK);
+        boolean aiUp = Boolean.TRUE.equals(MiniJson.path(st, "ai.reachable"));
+        chipAi.set(aiUp ? "AI: " + MiniJson.str(st, "ai.model", "no model") : "AI offline", aiUp ? Theme.OK : Theme.BAD);
+        String rtde = MiniJson.str(st, "robot.connection.rtde.state", "?");
+        if ("connected".equals(rtde)) {
+            String rm = MiniJson.str(st, "robot.robotMode", null);
+            chipRobot.set("Robot: " + MiniJson.str(st, "robot.model", "connected") + (rm == null ? "" : "  " + rm + " / " + MiniJson.str(st, "robot.safetyMode", "?")), Theme.OK);
+        } else chipRobot.set("Robot: " + rtde, Theme.WARN);
+        chipSim.setVisible("simulated".equals(MiniJson.str(st, "robot.dataOrigin", "")));
+        chips.setToolTipText(Views.header(st));
+        chips.revalidate(); chips.repaint();
     }
 }
