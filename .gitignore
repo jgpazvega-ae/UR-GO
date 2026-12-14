@@ -22,3 +22,4 @@ appliance/payload/ur-go-core.tar
 *.seed.iso
 ur-go-seed.iso
 __pycache__/
+.claude/worktrees/
