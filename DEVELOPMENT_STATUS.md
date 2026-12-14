@@ -2,7 +2,7 @@
 **Phase:** 1–6 first pass complete for the Core; URCap shells written but SDK-unverified.
 
 ## Build/test results (executed in this environment)
-- Core: `npm test` → 90 tests, 89 pass, 0 fail, 1 skipped (real-Ollama, opt-in). Real Ollama + qwen3:0.6b chat (EN/ES) verified earlier via `UR_GO_E2E_OLLAMA`.
+- Core: `npm test` → 107 tests, 106 pass, 0 fail, 1 skipped (real-Ollama, opt-in). Real Ollama + qwen3:0.6b chat (EN/ES) verified earlier via `UR_GO_E2E_OLLAMA`.
 - PS5: `mvn package` (no SDK) → 16 tests pass; Swing panel ran live under xvfb against the Core.
 - Browser UI screenshotted against mock robot.
 - Not run: `.urcap` build (`-Purcap`), `.urcapx` build, Docker image build (no Docker daemon, SDKs not downloadable), any real robot or URSim.
@@ -31,6 +31,7 @@
 | PSX frontend (application node, worker, webpack config) | Bundled with webpack (SDK packages installed from the private registry). **Never loaded by PolyScope X** (no PolyScope X simulator available here) |
 | PSX Dockerfile, `.urcapx` assembly | Dockerfile never built (no Docker daemon); `.urcapx` format (gzip tar) verified with the official packager on placeholders; never installed on URSim/PolyScope X |
 | Primary-interface error/warning parsing (controller messages) | Implemented and tested vs mock only: read-only port 30011, Robot Message layouts from UR's Primary/Secondary Client Interface document (5.9/5.10), verbatim text in report/context/UI, zero bytes sent. **Assumption:** big-endian (not stated by UR; size-validated). Never run against a real controller. |
+| Diagnose + immutable backup + work copies (`core/backup/`, `/api/diagnostic/*`, `/api/backup*`, `/api/work`, web card) | Implemented, tested vs mock; real controller file reading is done by the URCap (the Core never reads the controller disk and never writes to the robot). `.urp`/`.installation` copies are not editable yet - see docs/backup.md |
 | `.urp`/`.urpx` parsing, installation XML, OCR for scanned PDFs | Planned |
 | LLM tool-calling loop | Planned (intent routing instead) |
 | Real-robot / URSim validation, UR3e–UR30 matrix | Planned (no hardware) |

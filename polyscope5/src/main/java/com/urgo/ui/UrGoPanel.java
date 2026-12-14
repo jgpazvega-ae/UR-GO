@@ -1,6 +1,7 @@
 package com.urgo.ui;
 
 import com.urgo.client.MiniJson;
+import com.urgo.client.ProgramFileReader;
 import com.urgo.client.UrGoClient;
 
 import javax.swing.*;
@@ -69,6 +70,8 @@ public class UrGoPanel extends JPanel {
         final TabView tabs = new TabView(BASE);
         tabs.addTab("Chat", chatTab());
         addView(tabs, "Status", "context", new Fmt() { public String f(Object j) { return Views.status(j); } });
+        final DiagnosePanel diagnose = new DiagnosePanel(client, textEntry, ProgramFileReader.withDefaults());
+        tabs.addTab("Diagnose", diagnose);
         addView(tabs, "Live", "context", new Fmt() { public String f(Object j) { return Views.live(j); } });
         addView(tabs, "Program", "program/analysis", new Fmt() { public String f(Object j) { return Views.program(j); } });
         addView(tabs, "Installation", "installation/review", new Fmt() { public String f(Object j) { return Views.installation(j); } });
@@ -77,7 +80,7 @@ public class UrGoPanel extends JPanel {
         final AiSetupPanel aiSetupPanel = new AiSetupPanel(client); this.aiSetup = aiSetupPanel;
         tabs.addTab("AI", aiSetupPanel);
         tabs.addTab("Settings", settingsTab());
-        tabs.setListener(new TabView.Listener() { public void selected(Component c) { if (c == aiSetupPanel) aiSetupPanel.onShow(); else aiSetupPanel.stop(); if (c == settingsPage) checkConnection(); refreshCurrent(c); } });
+        tabs.setListener(new TabView.Listener() { public void selected(Component c) { if (c == aiSetupPanel) aiSetupPanel.onShow(); else aiSetupPanel.stop(); if (c == settingsPage) checkConnection(); if (c == diagnose) diagnose.onShow(); refreshCurrent(c); } });
         JLabel note = Theme.label("  Read-only assistant", Theme.SMALL, new Color(0x8A, 0x98, 0xA8));
         note.setBorder(BorderFactory.createEmptyBorder(0, 14, 4, 0));
         tabs.addRailFooter(note);

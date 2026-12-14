@@ -8,8 +8,13 @@ Java 8 / Maven / OSGi. A **thin Swing client** that talks to the UR GO Core over
 - `src/main/java/com/urgo/dev/UrGoDevLauncher` - runs the panel on a desktop against a running Core.
 - `src/urcap/java` - OSGi/URCap glue (`Activator`, installation node). **Compiled only with `-Purcap`.**
 
+## Diagnose and backup
+The **Diagnose** section (after Status) runs a visible 3-step check: robot data from the Core (`POST /api/diagnostic/run`), program files read from the controller disk and copied to the Core (`POST /api/backup/files`), and a summary with findings and what could not be read. **Back up now** (`POST /api/backup/create`) stores an immutable, checksum-verified backup on the Core; previous backups (`GET /api/backups`) can be re-verified (`POST /api/backups/<id>/verify`).
+- `client/ProgramFileReader` is strictly read-only: it lists directories and opens read-only streams, never writes, deletes, renames or touches a file, and never follows symlinks. Searched: `/programs`, `/ursim/programs`, `<user.home>/programs` and the comma-separated system property `urgo.programs.dir`; extensions `.urp .urpx .installation .script .urscript`; depth <= 3; caps 200 files, 20 MB per file, 100 MB total. Uploads are chunked at <= 8 MB of base64 per request.
+- Originals are never modified; changes are made on copies. To change a program create a work copy in the UR GO web UI (Backups > Work copy); the new file is transferred to the robot manually.
+
 ## Build
-- Default (no SDK): `mvn package` - builds the bundle and runs 16 unit tests. **Verified.**
+- Default (no SDK): `mvn package` - builds the bundle and runs the unit tests (48). **Verified.**
 - `.urcap`: install the UR URCap SDK API jar (from the SDK zip published by Universal Robots; do not commit it) then
   `mvn install:install-file -Dfile=<SDK>/.../urcap-api-<ver>.jar -DgroupId=com.ur.urcap -DartifactId=api -Dversion=<ver> -Dpackaging=jar`
   and `mvn package -Purcap -Durcap.api.version=<ver>`.

@@ -219,4 +219,73 @@ public class UrGoClient {
         if (!conversationId.isEmpty()) request("DELETE", "chat/history?conversationId=" + URLEncoder.encode(conversationId, "UTF-8"), null);
         conversationId = "";
     }
+
+    // ---------------- diagnose + backup (Core side; the URCap only reads files and uploads copies) ----------------
+    public static final int UPLOAD_CHUNK_BASE64 = 8 * 1024 * 1024;
+    private static final java.util.regex.Pattern BACKUP_ID = java.util.regex.Pattern.compile("^b_\\d{8}-\\d{6}_[0-9a-f]{4}$");
+
+    /** POST /api/diagnostic/run: the Core reads everything read-only and returns the diagnostic object. */
+    public Object diagnosticRun() throws IOException { return post("diagnostic/run", null); }
+
+    /**
+     * Uploads copies of program files to POST /api/backup/files in requests of at most {@link #UPLOAD_CHUNK_BASE64}
+     * bytes of base64 (a single file larger than that is sent alone). Returns {staged,total,bytes,rejected:[...]}.
+     * Files are read lazily and one chunk at a time, read-only.
+     */
+    public Map<String, Object> uploadFiles(List<ProgramFileReader.Found> files, String source) throws IOException {
+        Map<String, Object> out = new LinkedHashMap<String, Object>();
+        List<Object> rejected = new ArrayList<Object>();
+        long staged = 0, total = 0, bytes = 0;
+        List<Object> chunk = new ArrayList<Object>();
+        long chunkSize = 0;
+        for (int i = 0; i <= files.size(); i++) {
+            Map<String, Object> item = null; long size = 0;
+            if (i < files.size()) {
+                ProgramFileReader.Found f = files.get(i);
+                byte[] data = f.bytes();
+                String b64 = java.util.Base64.getEncoder().encodeToString(data);
+                size = b64.length();
+                item = new LinkedHashMap<String, Object>();
+                item.put("name", f.name); item.put("kind", f.kind);
+                item.put("contentBase64", b64);
+                if (f.mtime != null) item.put("mtime", f.mtime);
+            }
+            if (!chunk.isEmpty() && (item == null || chunkSize + size > UPLOAD_CHUNK_BASE64)) {
+                Object r = postFiles(chunk, source);
+                staged += num(r, "staged"); total = (long) num(r, "total"); bytes = (long) num(r, "bytes");
+                rejected.addAll(MiniJson.list(r, "rejected"));
+                chunk = new ArrayList<Object>(); chunkSize = 0;
+            }
+            if (item != null) { chunk.add(item); chunkSize += size; }
+        }
+        out.put("staged", staged); out.put("total", total); out.put("bytes", bytes); out.put("rejected", rejected);
+        return out;
+    }
+
+    private Object postFiles(List<Object> chunk, String source) throws IOException {
+        Map<String, Object> body = new LinkedHashMap<String, Object>();
+        body.put("files", chunk);
+        body.put("source", source == null ? "urcap" : source);
+        return post("backup/files", body);
+    }
+
+    private static double num(Object json, String key) {
+        try { return Double.parseDouble(MiniJson.str(json, key, "0")); } catch (NumberFormatException e) { return 0; }
+    }
+
+    /** POST /api/backup/create. Returns the backup record (id, createdAt, label, fileCount, bytes, missing, verified...). */
+    public Object createBackup(String label) throws IOException {
+        Map<String, Object> body = new LinkedHashMap<String, Object>();
+        if (label != null && !label.trim().isEmpty()) body.put("label", label.trim().length() > 80 ? label.trim().substring(0, 80) : label.trim());
+        return post("backup/create", body);
+    }
+
+    /** GET /api/backups: newest first. */
+    public List<Object> listBackups() throws IOException { return MiniJson.list(get("backups"), "backups"); }
+
+    /** POST /api/backups/<id>/verify. Returns {ok, checked, problems}. */
+    public Object verifyBackup(String id) throws IOException {
+        if (id == null || !BACKUP_ID.matcher(id).matches()) throw new IOException("Invalid backup id: " + id);
+        return post("backups/" + id + "/verify", null);
+    }
 }

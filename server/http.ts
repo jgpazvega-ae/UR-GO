@@ -3,14 +3,16 @@ import { extractPdfText, PdfError } from '../knowledge/ingestion/pdf';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as crypto from 'crypto';
-import { UrGoCore } from '../core/conversation/core';
+import { UrGoCore, CORE_VERSION } from '../core/conversation/core';
+import { BackupError, BACKUP_ID_RE } from '../core/backup/store';
+import { pipeline } from 'stream';
 import { reportToText } from '../core/diagnostics/protective-stop';
 import { detectLanguage } from '../ai/prompts/system';
 import { safeId } from '../core/security/policy';
 import { RtdeSample } from '../shared/models/robot';
 import { Pairing } from './pairing';
 
-export const CORE_VERSION = '0.1.0';
+export { CORE_VERSION };
 const WEB_DIR = ((): string => { const a = path.join(__dirname, 'web'); return fs.existsSync(a) ? a : path.join(__dirname, '..', '..', 'server', 'web'); })();
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json' };
 
@@ -143,6 +145,30 @@ export function createHttpServer(core: UrGoCore): http.Server {
         if (m === 'POST' && act === 'export') { const r = core.proposals.export(id); core.audit.write('api', 'proposal.export', r.ok ? 'ok' : 'denied', { id }); return r.ok ? json(r) : json({ error: r.error }, 400); }
       }
 
+      // ---- Diagnose + backup + work copies (docs/backup.md). Writes only inside the Core data dir; nothing is ever sent to the robot. ----
+      if (m === 'POST' && p === '/api/diagnostic/run') { await readBody(req, 4096); return json(core.runDiagnostic('api')); }
+      if (m === 'GET' && p === '/api/diagnostic/last') return json(core.lastDiagnostic() ?? { diagnostic: null });
+      if (m === 'POST' && p === '/api/backup/files') {
+        const b = (await readBody(req, core.backups.maxUploadBodyBytes)) as { files?: unknown; source?: unknown };
+        const r = core.stageBackupFiles(b.files, b.source, 'api'); return r.ok ? json(r.result) : json({ error: r.error }, 400);
+      }
+      if (m === 'POST' && p === '/api/backup/create') { const b = (await readBody(req, 4096)) as { label?: unknown }; return json(core.createBackup(b.label, 'api')); }
+      if (m === 'GET' && p === '/api/backups') return json({ backups: core.backups.list() });
+      if (m === 'GET' && p === '/api/work') return json({ items: core.backups.workItems().map(({ workId, name, fromBackup, createdAt, editable }) => ({ workId, name, fromBackup, createdAt, editable })) });
+      const bm = /^\/api\/backups\/([^/]+)(?:\/(verify|download|work-copy))?$/.exec(p);
+      if (bm) {
+        const id = bm[1]; const act = bm[2];
+        if (!BACKUP_ID_RE.test(id)) return json({ error: 'invalid backup id' }, 400);
+        if (m === 'GET' && !act) return json(core.backups.manifest(id));
+        if (m === 'POST' && act === 'verify') return json(core.verifyBackup(id, 'api'));
+        if (m === 'GET' && act === 'download') {
+          const stream = core.downloadBackup(id, 'api');
+          res.writeHead(200, { 'content-type': 'application/gzip', 'content-disposition': `attachment; filename="ur-go-backup-${id}.tar.gz"`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...cors });
+          return void pipeline(stream, res, (err) => { if (err) core.audit.write('system', 'backup.download', 'error', { id, message: err.message.slice(0, 200) }); });
+        }
+        if (m === 'POST' && act === 'work-copy') { const b = (await readBody(req, 4096)) as { file?: unknown }; return json(core.workCopy(id, b.file, 'api')); }
+      }
+
       if (m === 'GET' && p === '/api/knowledge') return json({ documents: core.kb.listDocuments() });
       if (m === 'POST' && p === '/api/knowledge') {
         const b = (await readBody(req, Math.ceil(bodyLimit * 1.4))) as { source?: string; text?: string; pdfBase64?: string };
@@ -162,7 +188,7 @@ export function createHttpServer(core: UrGoCore): http.Server {
       if (m === 'GET' && p === '/api/language') return json({ language: detectLanguage(url.searchParams.get('text') ?? '', 'en') });
       return json({ error: 'not found' }, 404);
     } catch (e) {
-      const status = e instanceof HttpError ? e.status : 500;
+      const status = e instanceof HttpError || e instanceof BackupError ? e.status : 500;
       if (!res.headersSent) send(res, status, { error: status === 500 ? 'internal error' : (e as Error).message }, cors);
       else res.end();
       if (status === 500) core.audit.write('system', 'api.error', 'error', { message: (e as Error).message.slice(0, 200) });

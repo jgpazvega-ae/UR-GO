@@ -10,6 +10,8 @@ export const READ_ONLY_OPERATIONS = [
   'robot.context', 'robot.events', 'robot.history',
   'program.analyze', 'installation.review', 'protective_stop.report', 'optimization.report',
   'knowledge.search', 'proposal.list', 'proposal.create', 'proposal.compare',
+  // Diagnose + backup: read data the Core already has and write ONLY into the Core's own data directory (never to the robot).
+  'diagnostic.run', 'backup.create', 'backup.verify', 'backup.download', 'work.copy',
 ] as const;
 export type Operation = (typeof READ_ONLY_OPERATIONS)[number];
 

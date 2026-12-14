@@ -19,6 +19,7 @@ final class Icons {
         String k = label == null ? "" : label.trim().toLowerCase();
         if (k.startsWith("chat")) chat(g);
         else if (k.startsWith("status")) status(g);
+        else if (k.startsWith("diagn")) diagnose(g);
         else if (k.startsWith("live")) live(g);
         else if (k.startsWith("program")) program(g);
         else if (k.startsWith("install")) install(g);
@@ -45,6 +46,18 @@ final class Icons {
         g.draw(new Line2D.Double(3, 18, 21, 18));
         g.draw(new Line2D.Double(12, 16, 16.5, 9.5));
         g.fill(new Ellipse2D.Double(10.3, 14.3, 3.4, 3.4));
+    }
+
+    private static void diagnose(Graphics2D g) {
+        // stethoscope: two ear tubes joining into one tube that ends in a chest piece
+        Path2D a = new Path2D.Double();
+        a.moveTo(5, 3.5); a.lineTo(5, 9); a.quadTo(5, 14, 10, 14); a.quadTo(15, 14, 15, 9); a.lineTo(15, 3.5);
+        g.draw(a);
+        Path2D t = new Path2D.Double();
+        t.moveTo(10, 14); t.lineTo(10, 16); t.quadTo(10, 20.5, 15, 20.5); t.quadTo(18.5, 20.5, 18.5, 17.5);
+        g.draw(t);
+        g.draw(new Ellipse2D.Double(15.8, 12.6, 5.4, 5.4));
+        g.fill(new Ellipse2D.Double(3.7, 2.2, 2.6, 2.6)); g.fill(new Ellipse2D.Double(13.7, 2.2, 2.6, 2.6));
     }
 
     private static void live(Graphics2D g) {

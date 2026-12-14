@@ -1,12 +1,14 @@
 'use strict';
 /* UR GO UI - dependency-free, touch friendly. Uses RELATIVE api/ URLs so it works behind any ingress prefix. */
 const I18N = {
-  en: { chat: 'Chat', status: 'Robot status', live: 'Live monitoring', program: 'Program analysis', install: 'Installation', pstop: 'Protective stops', optim: 'Optimization', settings: 'Settings', send: 'Send', clear: 'Clear', ph: 'Ask UR GO…', stop: 'Stop' },
-  es: { chat: 'Chat', status: 'Estado del robot', live: 'Monitoreo en vivo', program: 'Análisis de programa', install: 'Instalación', pstop: 'Paros protectores', optim: 'Optimización', settings: 'Ajustes', send: 'Enviar', clear: 'Limpiar', ph: 'Pregunta a UR GO…', stop: 'Detener' },
+  en: { chat: 'Chat', status: 'Robot status', live: 'Live monitoring', program: 'Program analysis', install: 'Installation', pstop: 'Protective stops', optim: 'Optimization', settings: 'Settings', send: 'Send', clear: 'Clear', ph: 'Ask UR GO…', stop: 'Stop', backup: 'Diagnose and back up',
+    bkNote: 'Originals are never modified; changes are made on copies. UR GO never writes to the robot: transferring a new file to the controller is always a manual step by you.', bkDiag: 'Diagnose', bkNow: 'Back up now', bkLabel: 'Backup label (optional)', bkFiles: 'Add program files (.urp, .script, .installation…) from this PC or a USB stick', bkStaged: 'file(s) ready for the next backup', bkRejected: 'Refused', bkList: 'Backups', bkVerify: 'Verify', bkDownload: 'Download', bkCopy: 'Work on a copy', bkWork: 'Working copies', bkNone: 'No backups yet.', bkSteps: 'Steps', bkFindings: 'Findings', bkMissing: 'Could not be read', bkVerified: 'Verified: all files match their SHA-256', bkProblems: 'PROBLEMS', bkRun: 'Press Diagnose to read everything UR GO can see (read-only).', bkEditable: 'editable copy', bkReadonly: 'copy (not editable)' },
+  es: { chat: 'Chat', status: 'Estado del robot', live: 'Monitoreo en vivo', program: 'Análisis de programa', install: 'Instalación', pstop: 'Paros protectores', optim: 'Optimización', settings: 'Ajustes', send: 'Enviar', clear: 'Limpiar', ph: 'Pregunta a UR GO…', stop: 'Detener', backup: 'Diagnosticar y respaldar',
+    bkNote: 'Los originales nunca se modifican; los cambios se hacen sobre copias. UR GO nunca escribe en el robot: pasar un archivo nuevo al controlador es siempre un paso manual tuyo.', bkDiag: 'Diagnosticar', bkNow: 'Respaldar ahora', bkLabel: 'Etiqueta del respaldo (opcional)', bkFiles: 'Añadir archivos de programa (.urp, .script, .installation…) desde este PC o una memoria USB', bkStaged: 'archivo(s) listos para el próximo respaldo', bkRejected: 'Rechazados', bkList: 'Respaldos', bkVerify: 'Verificar', bkDownload: 'Descargar', bkCopy: 'Trabajar en una copia', bkWork: 'Copias de trabajo', bkNone: 'Aún no hay respaldos.', bkSteps: 'Pasos', bkFindings: 'Hallazgos', bkMissing: 'No se pudo leer', bkVerified: 'Verificado: todos los archivos coinciden con su SHA-256', bkProblems: 'PROBLEMAS', bkRun: 'Pulsa Diagnosticar para leer todo lo que UR GO puede ver (solo lectura).', bkEditable: 'copia editable', bkReadonly: 'copia (no editable)' },
 };
 let lang = localStorage.getItem('urgo.lang') || ((navigator.language || 'en').startsWith('es') ? 'es' : 'en');
 const T = (k) => I18N[lang][k] || k;
-const SECTIONS = [['chat', '💬'], ['status', '🤖'], ['live', '📈'], ['program', '📄'], ['install', '🔧'], ['pstop', '⛔'], ['optim', '⚡'], ['settings', '⚙']];
+const SECTIONS = [['chat', '💬'], ['status', '🤖'], ['live', '📈'], ['program', '📄'], ['install', '🔧'], ['pstop', '⛔'], ['optim', '⚡'], ['backup', '🛟'], ['settings', '⚙']];
 const $ = (s, r = document) => r.querySelector(s);
 function fill(el, ...kids) { el.replaceChildren(...kids.flat(Infinity).filter((k) => k != null && k !== false)); }
 function h(tag, attrs, ...kids) { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs || {})) { if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (v !== false && v != null) e.setAttribute(k, v); } for (const kid of kids.flat()) if (kid != null) e.append(kid.nodeType ? kid : document.createTextNode(String(kid))); return e; }
@@ -80,6 +82,7 @@ async function send() {
 function provBadge(f) { return h('span', { class: 'badge ' + f.provenance }, f.provenance === 'unavailable' ? 'n/a' : f.provenance.replace('_robot', '')); }
 function factList(group) { return h('div', { class: 'grid' }, Object.values(group).map((f) => h('div', { class: 'kv' }, h('div', { class: 'k' }, f.label, provBadge(f)), h('div', { class: 'v' + (f.value === null ? ' unavail' : '') }, f.value === null ? 'unavailable' : (typeof f.value === 'object' ? JSON.stringify(f.value) : String(f.value))), f.note && f.value === null ? h('div', { class: 'k', style: 'grid-column:1/3' }, f.note) : null))); }
 function banners(ctx) { return [ctx.dataOrigin === 'simulated' ? h('div', { class: 'banner sim' }, '◆ ' + ctx.originNote) : null]; }
+let bkLast = '';
 const render = {
   async chat() { /* static */ },
   async status() {
@@ -133,6 +136,50 @@ const render = {
           p.status === 'proposed' ? h('button', { class: 'btn primary', onclick: async () => { const by = prompt('Approver name'); if (!by) return; const c = prompt(`Type exactly:  APPROVE ${p.id}`); const r = await api('proposals/' + p.id + '/approve', { method: 'POST', body: { by, confirmation: c } }); if (!r.ok) alert((await r.json()).error); render.optim(); } }, 'Approve…') : null,
           p.status === 'approved' ? h('button', { class: 'btn primary', onclick: async () => { const r = await api('proposals/' + p.id + '/export', { method: 'POST' }); const j = await r.json(); alert(r.ok ? 'Exported to ' + j.dir + ' (nothing was sent to the robot)' : j.error); render.optim(); } }, 'Export files') : null),
         h('pre', { id: 'diff-' + p.id, style: 'display:block' }, ''))));
+  },
+  async backup() {
+    const v = $('#view-backup'); const ICON = { ok: '✔', partial: '◐', unavailable: '✖' };
+    const [last, list, work] = await Promise.all([getJson('diagnostic/last'), getJson('backups'), getJson('work')]);
+    const msg = h('pre', {}, bkLast); bkLast = ''; const label = h('input', { type: 'text', maxlength: '80', placeholder: T('bkLabel') });
+    const diagBox = h('div', {});
+    const showDiag = (d) => {
+      if (!d || d.diagnostic === null) return fill(diagBox, h('div', { class: 'card' }, T('bkRun')));
+      fill(diagBox, h('div', { class: 'card' }, h('b', {}, `${ICON[d.overall]} ${d.overall.toUpperCase()} · ${new Date(d.at).toLocaleString()}`),
+        h('div', {}, `${d.summary.robotModel || '?'} · ${d.summary.software || '?'} · ${d.summary.robotMode} / ${d.summary.safetyMode}${d.summary.dataOrigin === 'simulated' ? ' · ◆ SIMULATED' : ''}`),
+        h('h3', {}, T('bkSteps')), h('ul', { class: 'steps' }, d.steps.map((st) => h('li', { class: 'step ' + st.status }, h('span', { class: 'ic' }, ICON[st.status]), h('b', {}, st.label), ' — ', st.detail))),
+        d.findings.length ? [h('h3', {}, T('bkFindings')), ...d.findings.map((f) => h('div', { class: 'rec' }, h('span', { class: 'sev ' + f.severity }, f.severity), ' ', h('b', {}, f.title), h('div', {}, f.detail)))] : null,
+        d.missing.length ? [h('h3', {}, T('bkMissing')), h('ul', {}, d.missing.map((m) => h('li', {}, m)))] : null));
+    };
+    showDiag(last);
+    const toB64 = async (f) => { const bytes = new Uint8Array(await f.arrayBuffer()); let bin = ''; for (let i = 0; i < bytes.length; i += 32768) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768)); return btoa(bin); };
+    const kindOf = (n) => /\.(urp|urpx)$/i.test(n) ? 'program' : /\.installation$/i.test(n) ? 'installation' : /\.(script|urscript)$/i.test(n) ? 'script' : 'other';
+    const picker = h('input', { type: 'file', multiple: true, accept: '.urp,.urpx,.installation,.script,.urscript,.txt,.json,.xml,.variables,.nodes', onchange: async (e) => {
+      const files = [...e.target.files]; if (!files.length) return; msg.textContent = '…'; const out = []; const rejected = [];
+      for (const f of files) { // one request per file keeps each body small (max 20 MB per file)
+        const r = await api('backup/files', { method: 'POST', body: { source: 'web', files: [{ name: f.name, kind: kindOf(f.name), contentBase64: await toB64(f), mtime: new Date(f.lastModified).toISOString() }] } });
+        const j = await r.json(); if (!r.ok) rejected.push(`${f.name}: ${j.error}`); else { out.push(j); rejected.push(...j.rejected.map((x) => `${x.name}: ${x.reason}`)); }
+      }
+      const lastR = out[out.length - 1]; msg.textContent = (lastR ? `${lastR.total} ${T('bkStaged')} (${(lastR.bytes / 1024).toFixed(1)} KB)` : '') + (rejected.length ? `\n${T('bkRejected')}:\n` + rejected.join('\n') : ''); e.target.value = '';
+    } });
+    const workBox = h('div', {}, work.items.length ? h('ul', {}, work.items.map((w) => h('li', {}, `${w.name} · ${w.editable ? T('bkEditable') : T('bkReadonly')} · ${w.fromBackup} · ${new Date(w.createdAt).toLocaleString()}`))) : '—');
+    const backupCard = (b) => {
+      const out = h('pre', { style: 'display:none' }, '');
+      const say = (t) => { out.style.display = 'block'; out.textContent = t; };
+      const files = h('div', {});
+      return h('div', { class: 'card' }, h('b', {}, `${b.label || b.id}`), h('div', { class: 'k' }, `${b.id} · ${new Date(b.createdAt).toLocaleString()} · ${b.fileCount} files · ${(b.bytes / 1024).toFixed(1)} KB${b.robotModel ? ' · ' + b.robotModel : ''}`),
+        h('div', { class: 'row' },
+          h('button', { class: 'btn', onclick: async () => { const r = await (await api('backups/' + b.id + '/verify', { method: 'POST' })).json(); say(r.ok ? `✔ ${T('bkVerified')} (${r.checked})` : `✖ ${T('bkProblems')}:\n` + (r.problems || []).map((p) => `${p.path}: ${p.problem}`).join('\n') + (r.error || '')); } }, T('bkVerify')),
+          h('button', { class: 'btn', onclick: async () => { const r = await api('backups/' + b.id + '/download'); if (!r.ok) return say((await r.json()).error); const url = URL.createObjectURL(await r.blob()); const a = h('a', { href: url, download: `ur-go-backup-${b.id}.tar.gz` }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000); } }, T('bkDownload')),
+          h('button', { class: 'btn', onclick: async () => { const m = await getJson('backups/' + b.id); fill(files, h('ul', {}, m.files.filter((f) => f.source === 'robot-file').map((f) => h('li', {}, `${f.path.slice(12)} · ${f.bytes} B `, h('button', { class: 'btn', onclick: async () => { const r = await api('backups/' + b.id + '/work-copy', { method: 'POST', body: { file: f.path } }); const j = await r.json(); say(r.ok ? `${j.name} → ${j.path}\n${j.note}` : j.error); if (r.ok) render.backup(); } }, T('bkCopy')))))); } }, '📂')),
+        files, out);
+    };
+    fill(v, h('h2', {}, T('backup')), h('div', { class: 'banner safety' }, T('bkNote')),
+      h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: async () => { msg.textContent = '…'; const r = await api('diagnostic/run', { method: 'POST', body: {} }); const j = await r.json(); msg.textContent = ''; r.ok ? showDiag(j) : (msg.textContent = j.error); } }, T('bkDiag'))),
+      diagBox,
+      h('div', { class: 'card' }, h('label', {}, T('bkFiles')), picker, h('label', {}, T('bkLabel')), label,
+        h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: async () => { msg.textContent = '…'; const r = await api('backup/create', { method: 'POST', body: { label: label.value } }); const j = await r.json(); if (!r.ok) { msg.textContent = j.error; return; } msg.textContent = `${j.verified ? '✔' : '✖'} ${j.id} · ${j.fileCount} files${j.missing.length ? '\n' + T('bkMissing') + ':\n- ' + j.missing.join('\n- ') : ''}`; bkLast = msg.textContent; render.backup(); } }, T('bkNow'))), msg),
+      h('h3', {}, T('bkList')), list.backups.length ? list.backups.map(backupCard) : h('div', { class: 'card' }, T('bkNone')),
+      h('h3', {}, T('bkWork')), h('div', { class: 'card' }, workBox));
   },
   async settings() {
     const v = $('#view-settings'); const c = await getJson('config'); const ai = await getJson('ai/status'); const kb = await getJson('knowledge');

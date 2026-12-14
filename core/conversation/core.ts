@@ -21,6 +21,10 @@ import { HistoryStore } from '../history/store';
 import { VectorStore } from '../../knowledge/vector-store/store';
 import { KnowledgeBase, Citation } from '../../knowledge/retrieval/knowledge';
 import { classifyProgramContext } from '../../robot/program/urscript';
+import { buildDiagnostic, Diagnostic } from '../backup/diagnostic';
+import { BackupStore, BackupLimits, BackupError } from '../backup/store';
+
+export const CORE_VERSION = '0.1.0';
 
 export type ChatEvent =
   | { type: 'meta'; model: string; modelIsQwen: boolean; language: Lang; programContext: string; dataOrigin: string; attachments: string[] }
@@ -30,7 +34,7 @@ export type ChatEvent =
   | { type: 'done'; stats?: { promptTokens?: number; evalTokens?: number; totalMs?: number }; footer?: string }
   | { type: 'error'; message: string; kind: string };
 
-export interface CoreOptions { config: ConfigStore; connector?: RobotConnector; audit?: AuditLog }
+export interface CoreOptions { config: ConfigStore; connector?: RobotConnector; audit?: AuditLog; backupLimits?: Partial<BackupLimits> }
 
 /** Wires every UR GO module together. Platform adapters (PolyScope 5 / X) only talk to this class through the HTTP API. */
 export class UrGoCore {
@@ -45,6 +49,8 @@ export class UrGoCore {
   readonly kb: KnowledgeBase;
   readonly proposals: ProposalStore;
   readonly history: HistoryStore;
+  readonly backups: BackupStore;
+  private lastDiag: Diagnostic | null = null;
   private resolution: { at: number; value: ModelResolution } | null = null;
   private aborts = new Map<string, AbortController>();
 
@@ -60,6 +66,7 @@ export class UrGoCore {
     this.kb = new KnowledgeBase(new VectorStore(path.join(dd, 'knowledge', 'store.json')), this.provider, () => this.get().ai.embeddingModel);
     this.proposals = new ProposalStore(path.join(dd, 'proposals'));
     this.history = new HistoryStore(path.join(dd, 'history'));
+    this.backups = new BackupStore(dd, { limits: opts.backupLimits });
   }
 
   get(): UrGoConfig { return this.cfg.get(); }
@@ -123,6 +130,76 @@ export class UrGoCore {
     const v = validateInstallation(raw);
     if (!v.ok) { this.audit.write(actor, 'installation.import', 'denied', { errors: v.errors }); return { ok: false as const, errors: v.errors }; }
     this.stores.installation = { info: v.value, importedAt: Date.now() }; this.audit.write(actor, 'installation.import', 'ok'); return { ok: true as const };
+  }
+
+  // ---------- diagnose + backup + work copies (docs/backup.md) ----------
+  // Everything below reads data the Core already has (read-only) and writes ONLY inside the Core's data directory.
+  runDiagnostic(actor = 'api'): Diagnostic {
+    assertOperationAllowed('diagnostic.run');
+    const ctx = this.context(); let inst: InstallationReview | null = null; try { inst = this.installationReport(); } catch { /* optional */ }
+    const d = buildDiagnostic({ context: ctx, installation: inst, program: this.stores.program ? this.programReport() : null, events: this.events(), stagedFiles: this.backups.stagedList() });
+    this.lastDiag = d; this.audit.write(actor, 'diagnostic.run', 'ok', { id: d.id, overall: d.overall, missing: d.missing.length });
+    return d;
+  }
+  lastDiagnostic(): Diagnostic | null { return this.lastDiag; }
+
+  stageBackupFiles(files: unknown, source: unknown, actor = 'api') {
+    const src = source === undefined ? 'web' : source;
+    if (src !== 'urcap' && src !== 'web') { this.audit.write(actor, 'backup.stage', 'denied', { reason: 'invalid source' }); return { ok: false as const, error: 'source must be "urcap" or "web"' }; }
+    try {
+      const r = this.backups.stage(files, src);
+      this.audit.write(actor, 'backup.stage', r.staged ? 'ok' : 'denied', { source: src, staged: r.staged, total: r.total, bytes: r.bytes, rejected: r.rejected.map((x) => ({ name: x.name.slice(0, 120), reason: x.reason })) });
+      return { ok: true as const, result: r };
+    } catch (e) { this.audit.write(actor, 'backup.stage', 'denied', { reason: (e as Error).message }); throw e; }
+  }
+
+  createBackup(label: unknown, actor = 'api') {
+    assertOperationAllowed('backup.create');
+    if (label !== undefined && typeof label !== 'string') throw new BackupError(400, 'label must be a string');
+    const lbl = (typeof label === 'string' ? label : '').replace(/[\u0000-\u001F\u007F]/g, ' ').trim();
+    if (lbl.length > 80) { this.audit.write(actor, 'backup.create', 'denied', { reason: 'label too long' }); throw new BackupError(400, 'label longer than 80 characters'); }
+    const stagedCount = this.backups.stagedList().length;
+    const diag = this.runDiagnostic(actor); const ctx = this.context();
+    let inst: InstallationReview | null = null; try { inst = this.installationReport(); } catch { /* optional */ }
+    const captures: Array<{ path: string; data: unknown }> = [
+      { path: 'diagnostic.json', data: diag }, { path: 'context.json', data: ctx },
+      { path: 'controller-messages.json', data: { stream: this.connector.status().primary ?? { state: 'disabled' }, messages: this.connector.messages().filter((x) => x.kind !== 'version') } },
+    ];
+    if (this.stores.program) captures.push({ path: 'program-analysis.json', data: { program: { name: this.stores.program.name, sha256: this.stores.program.sha256, userMarkedComplete: this.stores.program.userMarkedComplete }, report: this.programReport() } });
+    if (inst && (ctx.installation.available || inst.availableInputs.length)) captures.push({ path: 'installation-review.json', data: inst });
+    const missing = [...diag.missing];
+    if (!stagedCount) missing.unshift('No program files were provided: this backup contains only the Core capture (diagnostic, context, controller messages).');
+    try {
+      const r = this.backups.create({ label: lbl, toolVersion: CORE_VERSION, robot: { model: diag.summary.robotModel, software: diag.summary.software, serial: diag.summary.serial, dataOrigin: diag.summary.dataOrigin }, captures, missing });
+      this.audit.write(actor, 'backup.create', r.verified ? 'ok' : 'error', { id: r.manifest.id, files: r.manifest.files.length, robotFiles: stagedCount, bytes: r.bytes, verified: r.verified });
+      return { id: r.manifest.id, createdAt: r.manifest.createdAt, label: r.manifest.label, fileCount: r.manifest.files.length, bytes: r.bytes, diagnosticId: diag.id, missing: r.manifest.missing, verified: r.verified };
+    } catch (e) { this.audit.write(actor, 'backup.create', 'error', { reason: (e as Error).message.slice(0, 200) }); throw e; }
+  }
+
+  verifyBackup(id: string, actor = 'api') {
+    assertOperationAllowed('backup.verify');
+    try { const r = this.backups.verify(id); this.audit.write(actor, 'backup.verify', r.ok ? 'ok' : 'error', { id, checked: r.checked, problems: r.problems.length }); return r; }
+    catch (e) { this.audit.write(actor, 'backup.verify', 'denied', { id: id.slice(0, 64), reason: (e as Error).message }); throw e; }
+  }
+
+  downloadBackup(id: string, actor = 'api') {
+    assertOperationAllowed('backup.download');
+    try { const s = this.backups.tarGz(id); this.audit.write(actor, 'backup.download', 'ok', { id }); return s; }
+    catch (e) { this.audit.write(actor, 'backup.download', 'denied', { id: id.slice(0, 64), reason: (e as Error).message }); throw e; }
+  }
+
+  /** Copies (never moves) a file from a backup into the work area; editable text is imported as the current program for the proposal flow. */
+  workCopy(id: string, file: unknown, actor = 'api') {
+    assertOperationAllowed('work.copy');
+    let r: ReturnType<BackupStore['workCopy']>;
+    try { r = this.backups.workCopy(id, file); } catch (e) { this.audit.write(actor, 'work.copy', 'denied', { id: id.slice(0, 64), reason: (e as Error).message }); throw e; }
+    let editable = r.item.editable; let note = r.note;
+    if (editable && r.text !== null) {
+      const imp = this.importProgramText(r.item.name, r.text, true, actor);
+      if (!imp.ok) { editable = false; note = `The copy was made but could not be imported for analysis: ${imp.error}`; this.backups.markNotEditable(r.item.workId); }
+    }
+    this.audit.write(actor, 'work.copy', 'ok', { id, file: r.item.sourcePath, workId: r.item.workId, editable });
+    return { workId: r.item.workId, name: r.item.name, path: r.path, editable, note };
   }
 
   // ---------- chat ----------
