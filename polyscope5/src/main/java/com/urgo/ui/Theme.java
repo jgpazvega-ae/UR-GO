@@ -36,16 +36,60 @@ final class Theme {
         return g2;
     }
 
+    static Color mix(Color a, Color b, float t) {
+        t = Math.max(0f, Math.min(1f, t));
+        return new Color(Math.round(a.getRed() + (b.getRed() - a.getRed()) * t), Math.round(a.getGreen() + (b.getGreen() - a.getGreen()) * t),
+                Math.round(a.getBlue() + (b.getBlue() - a.getBlue()) * t), Math.round(a.getAlpha() + (b.getAlpha() - a.getAlpha()) * t));
+    }
+
+    /** Subtle focus ring drawn just inside the component bounds. */
+    static void focusRing(Graphics2D g, int w, int h, int arc) {
+        g.setColor(new Color(ACCENT.getRed(), ACCENT.getGreen(), ACCENT.getBlue(), 150));
+        g.setStroke(new BasicStroke(2f));
+        g.drawRoundRect(2, 2, w - 5, h - 5, arc, arc);
+        g.setStroke(new BasicStroke(1f));
+    }
+
+    /** Animates a 0..1 hover value toward the button's rollover state (eased, ~120 ms); stops itself when settled. */
+    static class Hover {
+        private final AbstractButton b;
+        private float t;
+        private final javax.swing.Timer timer;
+        Hover(AbstractButton button) {
+            this.b = button;
+            timer = new javax.swing.Timer(16, new java.awt.event.ActionListener() {
+                public void actionPerformed(java.awt.event.ActionEvent e) { step(); }
+            });
+            b.getModel().addChangeListener(new javax.swing.event.ChangeListener() {
+                public void stateChanged(javax.swing.event.ChangeEvent e) { if (!timer.isRunning()) timer.start(); b.repaint(); }
+            });
+            b.addFocusListener(new java.awt.event.FocusAdapter() {
+                public void focusGained(java.awt.event.FocusEvent e) { b.repaint(); }
+                public void focusLost(java.awt.event.FocusEvent e) { b.repaint(); }
+            });
+        }
+        private void step() {
+            float target = b.isEnabled() && b.getModel().isRollover() ? 1f : 0f;
+            t += (target - t) * 0.35f;
+            if (Math.abs(target - t) < 0.02f) { t = target; timer.stop(); }
+            b.repaint();
+        }
+        float value() { return t; }
+    }
+
     /** Rounded touch button: primary (accent fill) or secondary (white with outline). */
     static class PButton extends JButton {
         private final boolean primary;
+        private final Hover hover;
 
         PButton(String text, boolean primary) {
             super(text);
             this.primary = primary;
             setContentAreaFilled(false); setBorderPainted(false); setFocusPainted(false); setOpaque(false);
+            setRolloverEnabled(true);
             setFont(BASE);
             setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            hover = new Hover(this);
         }
 
         @Override public Dimension getPreferredSize() {
@@ -56,15 +100,24 @@ final class Theme {
         @Override protected void paintComponent(Graphics g0) {
             Graphics2D g = aa(g0);
             int w = getWidth(), h = getHeight();
-            boolean en = isEnabled(), press = getModel().isPressed();
+            boolean en = isEnabled(), press = en && getModel().isPressed();
+            float ht = hover.value();
             Color bg, fg;
-            if (primary) { bg = !en ? new Color(0xB7, 0xD9, 0xEA) : press ? ACCENT_DK : ACCENT; fg = Color.WHITE; }
-            else { bg = !en ? new Color(0xEE, 0xF0, 0xF3) : press ? new Color(0xDD, 0xE3, 0xEA) : Color.WHITE; fg = en ? TEXT : new Color(0xA0, 0xA8, 0xB3); }
+            if (primary) {
+                bg = !en ? new Color(0xB7, 0xD9, 0xEA) : press ? ACCENT_DK.darker() : mix(ACCENT, ACCENT_DK, ht);
+                fg = Color.WHITE;
+            } else {
+                bg = !en ? new Color(0xEE, 0xF0, 0xF3) : press ? new Color(0xD3, 0xDB, 0xE4) : mix(Color.WHITE, new Color(0xEA, 0xF4, 0xFA), ht);
+                fg = en ? TEXT : new Color(0xA0, 0xA8, 0xB3);
+            }
             g.setColor(bg); g.fillRoundRect(0, 0, w - 1, h - 1, 16, 16);
-            if (!primary) { g.setColor(LINE); g.drawRoundRect(0, 0, w - 1, h - 1, 16, 16); }
+            if (!primary) { g.setColor(en ? mix(LINE, ACCENT, ht) : LINE); g.drawRoundRect(0, 0, w - 1, h - 1, 16, 16); }
             g.setColor(fg); g.setFont(getFont());
             FontMetrics fm = g.getFontMetrics();
-            g.drawString(getText(), Math.max(8, (w - fm.stringWidth(getText())) / 2), (h - fm.getHeight()) / 2 + fm.getAscent());
+            String t = getText();
+            while (t.length() > 4 && fm.stringWidth(t) > w - 16) t = t.substring(0, t.length() - 4) + "...";
+            g.drawString(t, Math.max(8, (w - fm.stringWidth(t)) / 2), (h - fm.getHeight()) / 2 + fm.getAscent());
+            if (isFocusOwner()) focusRing(g, w, h, 14);
             g.dispose();
         }
     }
@@ -126,24 +179,71 @@ final class Theme {
         }
     }
 
-    /** Navigation entry of the dark left rail. */
+    /** Navigation entry of the dark left rail: vector icon + label, eased hover, accent marker when selected. */
     static class NavButton extends JToggleButton {
+        private final Hover hover;
         NavButton(String t) {
             super(t);
             setContentAreaFilled(false); setBorderPainted(false); setFocusPainted(false); setOpaque(false);
+            setRolloverEnabled(true);
             setFont(BASE);
             setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            hover = new Hover(this);
         }
         @Override protected void paintComponent(Graphics g0) {
             Graphics2D g = aa(g0);
             int w = getWidth(), h = getHeight();
-            if (isSelected()) {
+            float ht = hover.value();
+            boolean sel = isSelected();
+            if (sel) {
                 g.setColor(RAIL_SEL); g.fillRoundRect(8, 2, w - 16, h - 4, 12, 12);
-                g.setColor(ACCENT); g.fillRoundRect(8, 10, 5, h - 20, 5, 5);
+                g.setColor(ACCENT); g.fillRoundRect(8, 12, 4, h - 24, 4, 4);
+            } else if (ht > 0f) {
+                g.setColor(mix(new Color(0x2D, 0x3B, 0x4C, 0), new Color(0x2D, 0x3B, 0x4C, 150), ht)); g.fillRoundRect(8, 2, w - 16, h - 4, 12, 12);
             }
-            g.setColor(isSelected() ? Color.WHITE : new Color(0xB9, 0xC4, 0xD0)); g.setFont(isSelected() ? getFont().deriveFont(Font.BOLD) : getFont());
+            if (getModel().isPressed()) { g.setColor(new Color(255, 255, 255, 18)); g.fillRoundRect(8, 2, w - 16, h - 4, 12, 12); }
+            Color fg = sel ? Color.WHITE : mix(new Color(0xB9, 0xC4, 0xD0), Color.WHITE, ht);
+            Icons.paint(g, getText(), 22, (h - 24) / 2, 24, sel ? ACCENT : fg);
+            g.setColor(fg); g.setFont(sel ? getFont().deriveFont(Font.BOLD) : getFont());
             FontMetrics fm = g.getFontMetrics();
-            g.drawString(getText(), 28, (h - fm.getHeight()) / 2 + fm.getAscent());
+            g.drawString(getText(), 56, (h - fm.getHeight()) / 2 + fm.getAscent());
+            if (isFocusOwner()) focusRing(g, w, h, 14);
+            g.dispose();
+        }
+    }
+
+    /** Hand-painted progress bar: rounded track, accent fill, percent text. Value 0..100 (or -1 text-only). */
+    static class ProgressBar extends JComponent {
+        private int value;
+        private String text = "";
+        ProgressBar() { setFont(SMALL); setOpaque(false); }
+        void setValue(int v) { value = Math.max(0, Math.min(100, v)); repaint(); }
+        int getValue() { return value; }
+        void setText(String t) { text = t == null ? "" : t; repaint(); }
+        String getText() { return text; }
+        @Override public Dimension getPreferredSize() { return new Dimension(200, 36); }
+        @Override protected void paintComponent(Graphics g0) {
+            Graphics2D g = aa(g0);
+            int w = getWidth(), h = getHeight(), arc = h;
+            g.setColor(new Color(0xE3, 0xE8, 0xEE)); g.fillRoundRect(0, 0, w - 1, h - 1, arc, arc);
+            int fw = (int) Math.round((w - 1) * value / 100.0);
+            if (fw > 0) {
+                Shape old = g.getClip();
+                g.clip(new java.awt.geom.RoundRectangle2D.Double(0, 0, w - 1, h - 1, arc, arc));
+                g.setPaint(new GradientPaint(0, 0, mix(ACCENT, Color.WHITE, 0.15f), 0, h, ACCENT_DK));
+                g.fillRoundRect(0, 0, Math.max(fw, h), h - 1, arc, arc);
+                g.setClip(old);
+            }
+            g.setColor(LINE); g.drawRoundRect(0, 0, w - 1, h - 1, arc, arc);
+            String s = text.isEmpty() ? value + "%" : text;
+            g.setFont(getFont());
+            FontMetrics fm = g.getFontMetrics();
+            while (s.length() > 4 && fm.stringWidth(s) > w - 24) s = s.substring(0, s.length() - 4) + "...";
+            int tx = (w - fm.stringWidth(s)) / 2, ty = (h - fm.getHeight()) / 2 + fm.getAscent();
+            g.setColor(TEXT); g.drawString(s, tx, ty);
+            if (fw > 0) { // light text over the filled part
+                g.clipRect(0, 0, fw, h); g.setColor(Color.WHITE); g.drawString(s, tx, ty);
+            }
             g.dispose();
         }
     }
