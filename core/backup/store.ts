@@ -228,7 +228,8 @@ export class BackupStore {
   }
 
   // ---------------- work copies ----------------
-  workCopy(id: string, file: unknown): { item: WorkItem; path: string; note: string; text: string | null } {
+  /** Reads one robot file of a backup (no symlinks) and checks it against the manifest sha256. Never modifies anything. */
+  readVerified(id: string, file: unknown): { data: Buffer; entry: ManifestFile } {
     const d = this.dirOf(id);
     if (typeof file !== 'string' || !file.startsWith('robot-files/') || fileNameProblem(file.slice(12)) !== null) throw new BackupError(400, 'file must be "robot-files/<name>" with a valid name');
     const m = this.manifest(id); const entry = m.files.find((f) => f.path === file);
@@ -237,6 +238,11 @@ export class BackupStore {
     let data: Buffer;
     try { data = readRegular(path.join(d, file)); } catch { throw new BackupError(409, 'file is missing or not a regular file in the backup; run verify'); }
     if (sha(data) !== entry.sha256) throw new BackupError(409, 'file does not match the sha256 in the manifest; run verify (nothing was copied)');
+    return { data, entry };
+  }
+
+  workCopy(id: string, fileIn: unknown): { item: WorkItem; path: string; note: string; text: string | null } {
+    const { data, entry } = this.readVerified(id, fileIn); const file = entry.path;
     const orig = file.slice(12); const ext = path.extname(orig); const base = orig.slice(0, orig.length - ext.length);
     const name = `${base}_urgo-copy${ext}`;
     let workId = ''; let dir = '';

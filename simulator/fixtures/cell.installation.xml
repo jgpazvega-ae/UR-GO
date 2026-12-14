@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<URInstallation version="5.18">
+  <Kinematics checksum="abc123"/>
+  <SafetySettings>
+    <JointLimits maxSpeed="3.14" maxPosition="6.28"/>
+    <ToolSpeed value="1.5"/>
+  </SafetySettings>
+  <TCP name="Gripper" pose="0,0,0.15,0,0,0"/>
+  <Payload mass="1.9" cog="0,0,0.06"/>
+  <Feature name="Plane_1" kind="plane" pose="0,0,0,0,0,0"/>
+  <Variables><Variable name="count" value="0"/></Variables>
+  <Comment>Cell 4</Comment>
+</URInstallation>

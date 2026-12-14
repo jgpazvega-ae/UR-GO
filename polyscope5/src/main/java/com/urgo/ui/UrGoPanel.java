@@ -3,6 +3,8 @@ package com.urgo.ui;
 import com.urgo.client.MiniJson;
 import com.urgo.client.ProgramFileReader;
 import com.urgo.client.UrGoClient;
+import com.urgo.client.WriteAgent;
+import com.urgo.client.WriteGate;
 
 import javax.swing.*;
 import java.awt.*;
@@ -45,10 +47,20 @@ public class UrGoPanel extends JPanel {
     private String pending = "";
     private volatile boolean busy;
     private javax.swing.Timer poll;
+    private final Theme.Chip chipWrite = new Theme.Chip("WRITE ENABLED", Theme.WARN);
+    private final WriteGate gate;
+    private final WriteAgent agent;
+    private DiagnosePanel diagnosePage;
+    private int pollCount;
 
-    public UrGoPanel(UrGoClient client, TextEntry textEntry) {
+    public UrGoPanel(UrGoClient client, TextEntry textEntry) { this(client, textEntry, WriteGate.withDefaults(), null); }
+
+    /** @param agent null = the default agent (program folders of this controller) */
+    public UrGoPanel(UrGoClient client, TextEntry textEntry, WriteGate gate, WriteAgent agent) {
         this.client = client;
         this.textEntry = textEntry;
+        this.gate = gate;
+        this.agent = agent != null ? agent : WriteAgent.withDefaults(client, gate);
         setLayout(new BorderLayout(0, 12));
         setBackground(Theme.BG);
         setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
@@ -61,16 +73,19 @@ public class UrGoPanel extends JPanel {
         brandBox.add(Theme.label("Local AI copilot", Theme.SMALL, Theme.MUTED));
         top.add(brandBox, BorderLayout.WEST);
         chips.setOpaque(false);
-        Theme.Chip ro = new Theme.Chip("READ-ONLY", Theme.ACCENT);
+        final Theme.Chip ro = new Theme.Chip("READ-ONLY", Theme.ACCENT);
         chipSim.setVisible(false);
-        chips.add(chipCore); chips.add(chipAi); chips.add(chipRobot); chips.add(chipSim); chips.add(ro);
+        chipWrite.setVisible(gate.isEnabled()); ro.setVisible(!gate.isEnabled());
+        chips.add(chipWrite); chips.add(chipCore); chips.add(chipAi); chips.add(chipRobot); chips.add(chipSim); chips.add(ro);
+        gate.addListener(new WriteGate.Listener() { public void gateChanged(boolean on) { SwingUtilities.invokeLater(new Runnable() { public void run() { chipWrite.setVisible(gate.isEnabled()); ro.setVisible(!gate.isEnabled()); chips.revalidate(); chips.repaint(); } }); } });
         top.add(chips, BorderLayout.CENTER);
         add(top, BorderLayout.NORTH);
 
         final TabView tabs = new TabView(BASE);
         tabs.addTab("Chat", chatTab());
         addView(tabs, "Status", "context", new Fmt() { public String f(Object j) { return Views.status(j); } });
-        final DiagnosePanel diagnose = new DiagnosePanel(client, textEntry, ProgramFileReader.withDefaults());
+        final DiagnosePanel diagnose = new DiagnosePanel(client, textEntry, ProgramFileReader.withDefaults(), gate, this.agent);
+        this.diagnosePage = diagnose;
         tabs.addTab("Diagnose", diagnose);
         addView(tabs, "Live", "context", new Fmt() { public String f(Object j) { return Views.live(j); } });
         addView(tabs, "Program", "program/analysis", new Fmt() { public String f(Object j) { return Views.program(j); } });
@@ -158,6 +173,10 @@ public class UrGoPanel extends JPanel {
     }
 
     /** Package-private for tests: the transcript component. */
+    /** Test access. */
+    Theme.Chip writeChip() { return chipWrite; }
+    DiagnosePanel diagnosePage() { return diagnosePage; }
+
     ChatView chatView() { return chat; }
 
     private static String sources(Map<String, Object> ev) {
@@ -410,11 +429,17 @@ public class UrGoPanel extends JPanel {
     public void startPolling() {
         stopPolling();
         refreshHeader();
-        poll = new javax.swing.Timer(3000, new java.awt.event.ActionListener() { public void actionPerformed(java.awt.event.ActionEvent e) { refreshHeader(); } });
+        agent.start();   // does nothing but a slow ping while the local switch is OFF
+        poll = new javax.swing.Timer(3000, new java.awt.event.ActionListener() {
+            public void actionPerformed(java.awt.event.ActionEvent e) {
+                refreshHeader();
+                if (++pollCount % 4 == 0 && diagnosePage != null && diagnosePage.isShowing()) diagnosePage.refreshWriteStatus();
+            }
+        });
         poll.start();
     }
 
-    public void stopPolling() { if (aiSetup != null) aiSetup.stop(); if (poll != null) { poll.stop(); poll = null; } }
+    public void stopPolling() { agent.stop(); if (aiSetup != null) aiSetup.stop(); if (poll != null) { poll.stop(); poll = null; } }
 
     private void refreshHeader() {
         async(new Callable<Object>() { public Object call() throws Exception { return client.status(); } }, new Sink() {

@@ -13,7 +13,7 @@ const cfg = core.get();
 const server = createHttpServer(core);
 const loopback = ['127.0.0.1', '::1', 'localhost'].includes(cfg.server.host);
 server.listen(cfg.server.port, cfg.server.host, () => {
-  console.log(`[UR GO] Core ${CORE_VERSION} listening on http://${cfg.server.host}:${cfg.server.port}  (mode: READ-ONLY)`);
+  console.log(`[UR GO] Core ${CORE_VERSION} listening on http://${cfg.server.host}:${cfg.server.port}  (mode: ${core.mode() === 'read-only' ? 'READ-ONLY' : 'GUARDED WRITE (new files only, via the URCap)'})`);
   console.log(`[UR GO] Ollama: ${cfg.ai.endpoint} | Robot: ${cfg.robot.host} (RTDE ${cfg.robot.rtdePort}, Dashboard ${cfg.robot.dashboardPort})`);
   if (!loopback && !cfg.server.authToken) console.warn('[UR GO] WARNING: listening on a non-loopback address without server.authToken. Set UR_GO_TOKEN and restrict the network.');
 });

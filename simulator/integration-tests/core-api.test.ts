@@ -140,8 +140,9 @@ test('proposal flow over HTTP: needs imported program, human phrase to approve, 
     await fetch(s.base + '/api/program/import', { method: 'POST', body: JSON.stringify({ name: 'pick.script', text: fixture, complete: true }) });
     const created = await fetch(s.base + '/api/proposals', { method: 'POST', body: '{}' }); assert.equal(created.status, 201); const p = await created.json(); assert.ok(p.changedLines > 0);
     assert.equal((await fetch(s.base + `/api/proposals/${p.id}/export`, { method: 'POST' })).status, 400);
-    assert.equal((await fetch(s.base + `/api/proposals/${p.id}/approve`, { method: 'POST', body: JSON.stringify({ by: 'Ana', confirmation: 'ok' }) })).status, 400);
-    assert.equal((await fetch(s.base + `/api/proposals/${p.id}/approve`, { method: 'POST', body: JSON.stringify({ by: 'Ana', confirmation: `APPROVE ${p.id}` }) })).status, 200);
+    assert.equal((await fetch(s.base + `/api/proposals/${p.id}/approve`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-ur-go-action': 'user' }, body: JSON.stringify({ by: 'Ana', confirmation: 'ok' }) })).status, 400);
+    assert.equal((await fetch(s.base + `/api/proposals/${p.id}/approve`, { method: 'POST', body: JSON.stringify({ by: 'Ana', confirmation: `APPROVE ${p.id}` }) })).status, 403, 'approve needs the explicit user-action header');
+    assert.equal((await fetch(s.base + `/api/proposals/${p.id}/approve`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-ur-go-action': 'user' }, body: JSON.stringify({ by: 'Ana', confirmation: `APPROVE ${p.id}` }) })).status, 200);
     const ex = await (await fetch(s.base + `/api/proposals/${p.id}/export`, { method: 'POST' })).json(); assert.ok(ex.ok);
     const allowed: readonly string[] = DASHBOARD_READ_ONLY_COMMANDS; for (const c of s.mock.commandsReceived) assert.ok(allowed.includes(c), 'only read-only queries reached the controller: ' + c);
   } finally { await s.close(); }

@@ -5,7 +5,7 @@ controller's disk is done by the PolyScope 5 URCap (it only *reads* them and upl
 reads the controller's file system.
 
 ## Principles
-- UR GO stays **read-only toward the robot**. Nothing is ever written, moved, renamed or deleted on the controller.
+- UR GO stays **read-only toward the robot** by default. Nothing is ever written, moved, renamed or deleted on the controller. The only exception is the opt-in guarded write mode, which can only create NEW files through the URCap (docs/security.md).
 - Originals are copied into an **immutable backup** in the Core's data directory.
 - Any change is made on a **copy** in a separate work area and exported as a **new file**. Moving that file to the robot is a manual step by the user.
 
@@ -35,6 +35,9 @@ reads the controller's file system.
    - `.urp/.urpx/.installation`: copy only, `editable:false` – "UR GO cannot modify this format yet; a change plan can be exported as text".
    - other allowed types: copy only, `editable:false`, for reference.
    `GET /api/work` lists the working copies.
+6. **Corrections (optional)** – `.urp/.urpx/.installation/.script` files of a verified backup can be corrected by the local AI or by hand
+   through `POST /api/correct/propose` (validators + safety-element guard + diff, approval `APPLY <sha8>`). Export writes the new file into
+   `<dataDir>/work/<workId>/`. Saving it on the robot is a separate opt-in mode (default OFF, NEW files only) – see docs/security.md.
 
 ## Manifest (`format: 1`)
 `{ format, id, createdAt, label, tool:{name:"UR GO", version}, robot:{model, software, serial, dataOrigin}, files:[{path, bytes, sha256, source}], missing:[] }`

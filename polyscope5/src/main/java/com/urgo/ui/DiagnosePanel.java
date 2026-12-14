@@ -3,6 +3,8 @@ package com.urgo.ui;
 import com.urgo.client.MiniJson;
 import com.urgo.client.ProgramFileReader;
 import com.urgo.client.UrGoClient;
+import com.urgo.client.WriteAgent;
+import com.urgo.client.WriteGate;
 
 import javax.swing.*;
 import java.awt.*;
@@ -49,9 +51,38 @@ final class DiagnosePanel extends JPanel {
     private volatile String lastLocalMissing = "";
     private String label = "";
 
-    DiagnosePanel(UrGoClient client, TextEntry textEntry, ProgramFileReader reader) {
+    // --- Corrections (guarded "save NEW files on this controller")
+    static final String GATE_TITLE = "Allow UR GO to save NEW files on this controller";
+    static final String GATE_DIALOG = "UR GO will be allowed to create NEW program and installation files on this controller when you have approved them in the UR GO web UI.\n\n"
+        + "Hard limits that cannot be changed:\n"
+        + " - Only NEW files are created. An existing file is never overwritten, renamed, moved or deleted.\n"
+        + " - The safety configuration is never modified.\n"
+        + " - No commands are sent to the robot (no play, stop, load, power or unlock). You load the new file yourself.\n"
+        + " - Nothing is written unless the Core write mode is on, the robot is live, not stopped, safety NORMAL and no program is running.\n"
+        + " - Every change is audited. AI-generated files are not validated on a robot: review and test in simulation first.\n\n"
+        + "Allow saving new files on this controller?";
+    static final String AI_LABEL = "AI-generated, not validated on a robot: review and test in simulation before running.";
+
+    /** Asks the person at the pendant; the default shows a modal dialog. Replaceable for tests. */
+    interface Confirm { boolean ask(Component parent, String title, String message); }
+    private Confirm confirm = new Confirm() {
+        public boolean ask(Component parent, String title, String message) {
+            return JOptionPane.showConfirmDialog(parent, message, title, JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) == JOptionPane.YES_OPTION;
+        }
+    };
+    private final WriteGate gate;
+    private final WriteAgent agent;
+    private final JButton gateBtn = Theme.secondary("");
+    private final JPanel writeBody = column();
+    private final JPanel writeLog = column();
+    private volatile boolean writeLoading;
+
+    DiagnosePanel(UrGoClient client, TextEntry textEntry, ProgramFileReader reader) { this(client, textEntry, reader, WriteGate.inMemory(), null); }
+
+    DiagnosePanel(UrGoClient client, TextEntry textEntry, ProgramFileReader reader, WriteGate gate, WriteAgent agent) {
         super(new BorderLayout(0, 12));
         this.client = client; this.textEntry = textEntry; this.reader = reader;
+        this.gate = gate; this.agent = agent;
         setOpaque(false);
         JPanel head = new JPanel(new GridLayout(0, 1, 0, 2));
         head.setOpaque(false);
@@ -110,6 +141,7 @@ final class DiagnosePanel extends JPanel {
         list.add(lhead, BorderLayout.NORTH);
         list.add(listBody, BorderLayout.CENTER);
         body.add(Box.createVerticalStrut(12)); body.add(left(list));
+        body.add(Box.createVerticalStrut(12)); body.add(left(correctionsCard()));
         body.setBorder(BorderFactory.createEmptyBorder(0, 0, 8, 4));
         add(Widgets.scroll(body), BorderLayout.CENTER);
 
@@ -137,7 +169,95 @@ final class DiagnosePanel extends JPanel {
     String stepDetail(int i) { return steps[i].detail; }
 
     /** Called when the page is shown. */
-    void onShow() { loadBackups(); }
+    void onShow() { loadBackups(); refreshWriteStatus(); }
+
+    void setConfirm(Confirm c) { this.confirm = c; }
+    JButton gateButton() { return gateBtn; }
+    String writeText() { StringBuilder b = new StringBuilder(); texts(writeBody, b); texts(writeLog, b); return b.toString(); }
+
+    // ---------------- corrections: local switch + Core write status + log ----------------
+    private JComponent correctionsCard() {
+        Theme.Card card = new Theme.Card(new BorderLayout(0, 10));
+        JPanel top = column();
+        top.add(left(Theme.label("Corrections", SECTION, Theme.TEXT)));
+        top.add(Box.createVerticalStrut(4));
+        top.add(left(line(null, "UR GO can save corrected programs as NEW files on this controller. Off by default. Existing files are never changed.", Theme.MUTED)));
+        top.add(Box.createVerticalStrut(8));
+        gateBtn.setFont(Theme.BASE.deriveFont(Font.BOLD, 19f));
+        gateBtn.setPreferredSize(new Dimension(640, 60));
+        gateBtn.addActionListener(new java.awt.event.ActionListener() { public void actionPerformed(java.awt.event.ActionEvent e) { toggleGate(); } });
+        JPanel g = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0)); g.setOpaque(false); g.add(gateBtn);
+        top.add(left(g));
+        card.add(top, BorderLayout.NORTH);
+        JPanel mid = column();
+        mid.add(writeBody);
+        mid.add(Box.createVerticalStrut(8));
+        mid.add(left(Theme.label("Files written", Theme.BASE.deriveFont(Font.BOLD), Theme.TEXT)));
+        mid.add(writeLog);
+        card.add(mid, BorderLayout.CENTER);
+        showGate();
+        showWriteStatus(null, null);
+        showLog();
+        if (agent != null) agent.addListener(new WriteAgent.Listener() { public void changed() { ui(new Runnable() { public void run() { showLog(); } }); } });
+        gate.addListener(new WriteGate.Listener() { public void gateChanged(boolean on) { ui(new Runnable() { public void run() { showGate(); } }); } });
+        return card;
+    }
+
+    private void showGate() {
+        boolean on = gate.isEnabled();
+        gateBtn.setText(on ? "Saving NEW files is ALLOWED - tap to turn off" : GATE_TITLE + ": OFF");
+    }
+
+    /** Turning ON needs the confirmation dialog stating the hard limits; turning OFF is immediate. */
+    void toggleGate() {
+        if (gate.isEnabled()) { gate.set(false); showGate(); refreshWriteStatus(); return; }
+        if (!confirm.ask(this, GATE_TITLE, GATE_DIALOG)) return;
+        gate.set(true); showGate(); refreshWriteStatus();
+    }
+
+    /** Asks the Core for /api/write/status on a worker thread (the Core also learns the switch state from the agent's ping). */
+    void refreshWriteStatus() {
+        if (writeLoading) return;
+        writeLoading = true;
+        new Thread(new Runnable() {
+            public void run() {
+                Object st = null; String err = null;
+                try { st = client.writeStatus(); } catch (IOException e) { err = e.getMessage(); } catch (RuntimeException e) { err = String.valueOf(e); }
+                final Object fs = st; final String fe = err;
+                ui(new Runnable() { public void run() { writeLoading = false; showWriteStatus(fs, fe); } });
+            }
+        }, "urgo-write-status").start();
+    }
+
+    void showWriteStatus(Object st, String err) {
+        writeBody.removeAll();
+        if (err != null) writeBody.add(left(line(null, "Core write status unavailable: " + err, Theme.BAD)));
+        else if (st == null) writeBody.add(left(line(null, "Core write status: not loaded yet.", Theme.MUTED)));
+        else {
+            boolean en = Boolean.TRUE.equals(MiniJson.path(st, "enabled"));
+            String by = MiniJson.str(st, "enabledBy", null), blocked = MiniJson.str(st, "blocked", null);
+            writeBody.add(left(new ReportPanel.Line("Core write mode", 170, en ? "enabled" + (by == null ? "" : " by " + by) : "disabled", VALUE, Theme.TEXT, en ? "ok" : "info", null, false)));
+            writeBody.add(left(new ReportPanel.Line("Delivery", 170, blocked == null ? (en && gate.isEnabled() ? "ready (waiting for approved files)" : "not blocked") : "blocked: " + blocked, VALUE, Theme.TEXT, blocked == null ? null : "warning", null, false)));
+            List<Object> q = MiniJson.list(st, "queue");
+            writeBody.add(left(row("Queue", q.isEmpty() ? "empty" : q.size() + (q.size() == 1 ? " file" : " files"))));
+            for (int i = 0; i < q.size() && i < 5; i++) writeBody.add(left(new ReportPanel.Line("•", 18, MiniJson.str(q.get(i), "name", "?") + "  -  " + MiniJson.str(q.get(i), "status", "?"), VALUE, Theme.TEXT, null, null, false)));
+        }
+        writeBody.add(Box.createVerticalStrut(6));
+        writeBody.add(left(Widgets.banner(AI_LABEL, false)));
+        refresh(writeBody);
+    }
+
+    void showLog() {
+        writeLog.removeAll();
+        List<WriteAgent.Entry> l = agent == null ? new ArrayList<WriteAgent.Entry>() : agent.log();
+        if (l.isEmpty()) writeLog.add(left(line(null, "No files written yet.", Theme.MUTED)));
+        for (int i = l.size() - 1; i >= 0 && i >= l.size() - 8; i--) {
+            WriteAgent.Entry e = l.get(i);
+            String when = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new java.util.Date(e.atMs));
+            writeLog.add(left(new ReportPanel.Line(when, 170, e.ok ? "Saved NEW file " + e.path : "Not written: " + e.name + " - " + e.message, VALUE, Theme.TEXT, e.ok ? "ok" : "failed", null, false)));
+        }
+        refresh(writeLog);
+    }
 
     /** One step row: status dot in the left inset, title + wrapped detail. */
     static final class StepRow extends JPanel {

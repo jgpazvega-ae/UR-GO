@@ -288,4 +288,22 @@ public class UrGoClient {
         if (id == null || !BACKUP_ID.matcher(id).matches()) throw new IOException("Invalid backup id: " + id);
         return post("backups/" + id + "/verify", null);
     }
+
+    // ---------------- guarded "save NEW files" channel (contract 2); the URCap only ever creates new files ----------------
+    /** GET /api/write/status: {enabled, blocked, urcapAgent, queue, history...}. */
+    public Object writeStatus() throws IOException { return get("write/status"); }
+
+    /** GET /api/write/pending?localEnabled=0|1: {items:[...], blocked}. The call itself reports the local switch to the Core. */
+    public Object writePending(boolean localEnabled) throws IOException { return get("write/pending?localEnabled=" + (localEnabled ? "1" : "0")); }
+
+    /** POST /api/write/result for a delivered item. */
+    public Object writeResult(String id, boolean ok, String path, String sha256, String error) throws IOException {
+        Map<String, Object> body = new LinkedHashMap<String, Object>();
+        body.put("id", id);
+        body.put("ok", ok);
+        if (path != null) body.put("path", path);
+        if (sha256 != null) body.put("sha256", sha256);
+        if (error != null) body.put("error", error);
+        return post("write/result", body);
+    }
 }

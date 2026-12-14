@@ -28,7 +28,7 @@ async function stack(opts: { robot?: boolean; token?: string } = {}) {
   const srv = createHttpServer(core); await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r)); const base = `http://127.0.0.1:${(srv.address() as any).port}`;
   if (opts.robot !== false) await until(() => core.connector.status().rtde.state === 'connected' && core.connector.dashboard() !== null && core.connector.latest() !== null);
   const H: Record<string, string> = { 'content-type': 'application/json', ...(opts.token ? { authorization: 'Bearer ' + opts.token } : {}) };
-  const call = async (method: string, p: string, body?: unknown) => { const r = await fetch(base + p, { method, headers: H, body: body === undefined ? undefined : JSON.stringify(body) }); const buf = Buffer.from(await r.arrayBuffer()); let j: any = null; try { j = JSON.parse(buf.toString('utf8')); } catch { /* binary */ } return { status: r.status, json: j, buf, headers: r.headers }; };
+  const call = async (method: string, p: string, body?: unknown) => { const r = await fetch(base + p, { method, headers: p.endsWith('/approve') ? { ...H, 'x-ur-go-action': 'user' } : H, body: body === undefined ? undefined : JSON.stringify(body) }); const buf = Buffer.from(await r.arrayBuffer()); let j: any = null; try { j = JSON.parse(buf.toString('utf8')); } catch { /* binary */ } return { status: r.status, json: j, buf, headers: r.headers }; };
   return { mock, core, srv, base, dir, call, close: async () => { core.stop(); srv.closeAllConnections(); await new Promise((r) => srv.close(r)); await mo.stop(); await mock.stop(); } };
 }
 

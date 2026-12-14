@@ -2,7 +2,7 @@
 **Phase:** 1–6 first pass complete for the Core; URCap shells written but SDK-unverified.
 
 ## Build/test results (executed in this environment)
-- Core: `npm test` → 107 tests, 106 pass, 0 fail, 1 skipped (real-Ollama, opt-in). Real Ollama + qwen3:0.6b chat (EN/ES) verified earlier via `UR_GO_E2E_OLLAMA`.
+- Core: `npm test` → 131 tests, 130 pass, 0 fail, 1 skipped (real-Ollama, opt-in). Real Ollama + qwen3:0.6b chat (EN/ES) verified earlier via `UR_GO_E2E_OLLAMA`.
 - PS5: `mvn package` (no SDK) → 16 tests pass; Swing panel ran live under xvfb against the Core.
 - Browser UI screenshotted against mock robot.
 - Not run: `.urcap` build (`-Purcap`), `.urcapx` build, Docker image build (no Docker daemon, SDKs not downloadable), any real robot or URSim.
@@ -32,7 +32,9 @@
 | PSX Dockerfile, `.urcapx` assembly | Dockerfile never built (no Docker daemon); `.urcapx` format (gzip tar) verified with the official packager on placeholders; never installed on URSim/PolyScope X |
 | Primary-interface error/warning parsing (controller messages) | Implemented and tested vs mock only: read-only port 30011, Robot Message layouts from UR's Primary/Secondary Client Interface document (5.9/5.10), verbatim text in report/context/UI, zero bytes sent. **Assumption:** big-endian (not stated by UR; size-validated). Never run against a real controller. |
 | Diagnose + immutable backup + work copies (`core/backup/`, `/api/diagnostic/*`, `/api/backup*`, `/api/work`, web card) | Implemented, tested vs mock; real controller file reading is done by the URCap (the Core never reads the controller disk and never writes to the robot). `.urp`/`.installation` copies are not editable yet - see docs/backup.md |
-| `.urp`/`.urpx` parsing, installation XML, OCR for scanned PDFs | Planned |
+| Corrections: AI/manual correction of `.urp`/`.urpx`/`.installation`/`.script` from a verified backup, validators (own XML tokenizer, JSON, same root, 3x size, script sanity), safety-element guard, diff, `APPLY <sha8>` approval (`core/correction/`, `/api/correct/propose`, web "Corrections") | Implemented and tested (unit + mock Ollama). AI quality with real Qwen models not evaluated. The guard is word/name-based (intentionally over-rejecting) |
+| Optional guarded write mode: write mode (default OFF, persisted, env can only disable), queue + 30 min expiry, live preconditions, delivery to the URCap, result hash check, history, audit (`core/writer/`, `/api/write/*`) | Implemented and tested **vs mock controller only**. The URCap side is built separately; **never run on a real controller or URSim** |
+| Semantic `.urp`/`.urpx` parsing, OCR for scanned PDFs | Planned |
 | LLM tool-calling loop | Planned (intent routing instead) |
 | Real-robot / URSim validation, UR3e–UR30 matrix | Planned (no hardware) |
 
@@ -40,7 +42,7 @@
 RTDE handshake reset no longer crashes the Core; safety facts are only reported from a live, fresh RTDE sample; optimizer duplicate/blend patches no longer corrupt programs; env overrides (token/host) are never persisted; Ollama cancel now aborts mid-stream; HTTP API requires JSON bodies and refuses foreign Origin/Host (CSRF/DNS rebinding); Docker image fixes (UI path, writable data dir); PS5 panel persists the Core URL (compiles only with SDK, unverified). Each core fix has a regression test.
 
 ## Limitations
-Mock-only robot validation; 0.6B model used for tests is weak; Core is unaudited; PSX manifest structure is validated against the SDK schema but its values (Robot API path, primary host name) and the whole URCap runtime are unverified.
+Read-only by default; the opt-in guarded write mode can only create NEW files through the URCap and is unvalidated on hardware; AI output is untrusted and must be reviewed and tested in simulation. Mock-only robot validation; 0.6B model used for tests is weak; Core is unaudited; PSX manifest structure is validated against the SDK schema but its values (Robot API path, primary host name) and the whole URCap runtime are unverified.
 
 ## Next tasks
 PolyScope X: build the frontend with the SDK's private npm packages on an unrestricted machine, build the image, package and run on URSim; PolyScope 5 SDK still needed; verify RTDE variable sets per model; run the primary-interface reader against URSim/a real controller to confirm the byte-order assumption; tool-calling with allowlisted read-only tools.

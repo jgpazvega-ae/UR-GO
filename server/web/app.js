@@ -2,19 +2,28 @@
 /* UR GO UI - dependency-free, touch friendly. Uses RELATIVE api/ URLs so it works behind any ingress prefix. */
 const I18N = {
   en: { chat: 'Chat', status: 'Robot status', live: 'Live monitoring', program: 'Program analysis', install: 'Installation', pstop: 'Protective stops', optim: 'Optimization', settings: 'Settings', send: 'Send', clear: 'Clear', ph: 'Ask UR GO…', stop: 'Stop', backup: 'Diagnose and back up',
-    bkNote: 'Originals are never modified; changes are made on copies. UR GO never writes to the robot: transferring a new file to the controller is always a manual step by you.', bkDiag: 'Diagnose', bkNow: 'Back up now', bkLabel: 'Backup label (optional)', bkFiles: 'Add program files (.urp, .script, .installation…) from this PC or a USB stick', bkStaged: 'file(s) ready for the next backup', bkRejected: 'Refused', bkList: 'Backups', bkVerify: 'Verify', bkDownload: 'Download', bkCopy: 'Work on a copy', bkWork: 'Working copies', bkNone: 'No backups yet.', bkSteps: 'Steps', bkFindings: 'Findings', bkMissing: 'Could not be read', bkVerified: 'Verified: all files match their SHA-256', bkProblems: 'PROBLEMS', bkRun: 'Press Diagnose to read everything UR GO can see (read-only).', bkEditable: 'editable copy', bkReadonly: 'copy (not editable)' },
+    bkNote: 'Originals are never modified; changes are made on copies. By default UR GO never writes to the robot: transferring a new file to the controller is a manual step by you, unless you enable the guarded write mode in Corrections (NEW files only, never overwrites).', bkDiag: 'Diagnose', bkNow: 'Back up now', bkLabel: 'Backup label (optional)', bkFiles: 'Add program files (.urp, .script, .installation…) from this PC or a USB stick', bkStaged: 'file(s) ready for the next backup', bkRejected: 'Refused', bkList: 'Backups', bkVerify: 'Verify', bkDownload: 'Download', bkCopy: 'Work on a copy', bkWork: 'Working copies', bkNone: 'No backups yet.', bkSteps: 'Steps', bkFindings: 'Findings', bkMissing: 'Could not be read', bkVerified: 'Verified: all files match their SHA-256', bkProblems: 'PROBLEMS', bkRun: 'Press Diagnose to read everything UR GO can see (read-only).', bkEditable: 'editable copy', bkReadonly: 'copy (not editable)',
+    corrections: 'Corrections', wmTitle: 'Write to robot (guarded mode)', wmOff: 'OFF — UR GO is read-only. Nothing is ever saved on the robot.', wmOn: 'ON — approved corrections can be saved on the controller as NEW files.',
+    wmLimits: 'Even when ON, UR GO only creates NEW files through the URCap. It never overwrites, renames, moves or deletes a file, never changes the safety configuration, never sends robot commands (no play / stop / load / power / unlock). You load the new file yourself from the pendant. Delivery also needs: the URCap switch on the pendant, a live robot (not simulated), no protective or emergency stop, safety mode NORMAL and no program running.',
+    wmEnable: 'Enable write mode', wmDisable: 'Disable write mode', wmApprover: 'Your name (approver)', wmType: 'Type exactly:', wmBlocked: 'Delivery blocked', wmReady: 'All preconditions hold: queued files are delivered to the URCap.', wmAgent: 'URCap on the controller', wmNever: 'never seen', wmLocalOn: 'local switch ON', wmLocalOff: 'local switch OFF', wmQueue: 'Queue', wmHistory: 'History', wmEmpty: 'empty', wmSim: 'Test mode: simulated robots count as live (allowSimulated).',
+    crNote: 'Pick a file from a verified backup, then ask the local AI for a correction or paste your own corrected text. UR GO checks it (format, root, size, script sanity, SAFETY-ELEMENT GUARD) and shows the diff. Safety settings are never changed.', crBackup: 'Backup', crFile: 'File', crGoal: 'What should be corrected? (optional, max 500 characters)', crAi: 'Propose with AI', crManual: 'Propose manual text', crManualPh: 'Paste the complete corrected file here (manual mode)', crChecks: 'Checks', crWarnings: 'Warnings', crRationale: 'AI rationale (unverified)', crDiff: 'Diff', crApprove: 'Approve…', crApproveHelp: 'Approve only after reading every line of the diff.', crSend: 'Send to robot (queue)', crExport: 'Export file to the Core work area', crList: 'Correction proposals', crNone: 'No backup with program/installation files yet: create one in "Diagnose and back up".', crRejected: 'REJECTED — nothing was stored', crWorking: 'Working… (the local AI can take a few minutes)', crNewName: 'New file', crAsk: 'The AI needs more information (nothing was created). Refine the goal and try again:', crNoChange: 'The AI proposes no change (nothing was created):' },
   es: { chat: 'Chat', status: 'Estado del robot', live: 'Monitoreo en vivo', program: 'Análisis de programa', install: 'Instalación', pstop: 'Paros protectores', optim: 'Optimización', settings: 'Ajustes', send: 'Enviar', clear: 'Limpiar', ph: 'Pregunta a UR GO…', stop: 'Detener', backup: 'Diagnosticar y respaldar',
-    bkNote: 'Los originales nunca se modifican; los cambios se hacen sobre copias. UR GO nunca escribe en el robot: pasar un archivo nuevo al controlador es siempre un paso manual tuyo.', bkDiag: 'Diagnosticar', bkNow: 'Respaldar ahora', bkLabel: 'Etiqueta del respaldo (opcional)', bkFiles: 'Añadir archivos de programa (.urp, .script, .installation…) desde este PC o una memoria USB', bkStaged: 'archivo(s) listos para el próximo respaldo', bkRejected: 'Rechazados', bkList: 'Respaldos', bkVerify: 'Verificar', bkDownload: 'Descargar', bkCopy: 'Trabajar en una copia', bkWork: 'Copias de trabajo', bkNone: 'Aún no hay respaldos.', bkSteps: 'Pasos', bkFindings: 'Hallazgos', bkMissing: 'No se pudo leer', bkVerified: 'Verificado: todos los archivos coinciden con su SHA-256', bkProblems: 'PROBLEMAS', bkRun: 'Pulsa Diagnosticar para leer todo lo que UR GO puede ver (solo lectura).', bkEditable: 'copia editable', bkReadonly: 'copia (no editable)' },
+    bkNote: 'Los originales nunca se modifican; los cambios se hacen sobre copias. Por defecto UR GO nunca escribe en el robot: pasar un archivo nuevo al controlador es un paso manual tuyo, salvo que actives el modo de escritura protegido en Correcciones (solo archivos NUEVOS, nunca sobrescribe).', bkDiag: 'Diagnosticar', bkNow: 'Respaldar ahora', bkLabel: 'Etiqueta del respaldo (opcional)', bkFiles: 'Añadir archivos de programa (.urp, .script, .installation…) desde este PC o una memoria USB', bkStaged: 'archivo(s) listos para el próximo respaldo', bkRejected: 'Rechazados', bkList: 'Respaldos', bkVerify: 'Verificar', bkDownload: 'Descargar', bkCopy: 'Trabajar en una copia', bkWork: 'Copias de trabajo', bkNone: 'Aún no hay respaldos.', bkSteps: 'Pasos', bkFindings: 'Hallazgos', bkMissing: 'No se pudo leer', bkVerified: 'Verificado: todos los archivos coinciden con su SHA-256', bkProblems: 'PROBLEMAS', bkRun: 'Pulsa Diagnosticar para leer todo lo que UR GO puede ver (solo lectura).', bkEditable: 'copia editable', bkReadonly: 'copia (no editable)',
+    corrections: 'Correcciones', wmTitle: 'Escribir en el robot (modo protegido)', wmOff: 'APAGADO — UR GO es de solo lectura. Nunca se guarda nada en el robot.', wmOn: 'ENCENDIDO — las correcciones aprobadas pueden guardarse en el controlador como archivos NUEVOS.',
+    wmLimits: 'Incluso ENCENDIDO, UR GO solo crea archivos NUEVOS a través de la URCap. Nunca sobrescribe, renombra, mueve ni borra un archivo, nunca cambia la configuración de seguridad, nunca envía comandos al robot (ni play / stop / load / power / unlock). Tú cargas el archivo nuevo desde el pendant. La entrega además requiere: el interruptor de la URCap en el pendant, un robot real en vivo (no simulado), sin paro protector ni de emergencia, modo de seguridad NORMAL y ningún programa en ejecución.',
+    wmEnable: 'Activar modo escritura', wmDisable: 'Desactivar modo escritura', wmApprover: 'Tu nombre (aprobador)', wmType: 'Escribe exactamente:', wmBlocked: 'Entrega bloqueada', wmReady: 'Se cumplen todas las condiciones: los archivos en cola se entregan a la URCap.', wmAgent: 'URCap en el controlador', wmNever: 'nunca visto', wmLocalOn: 'interruptor local ENCENDIDO', wmLocalOff: 'interruptor local APAGADO', wmQueue: 'Cola', wmHistory: 'Historial', wmEmpty: 'vacía', wmSim: 'Modo de prueba: los robots simulados cuentan como en vivo (allowSimulated).',
+    crNote: 'Elige un archivo de un respaldo verificado y pide a la IA local una corrección o pega tu propio texto corregido. UR GO lo comprueba (formato, raíz, tamaño, sanidad del script, GUARDIA DE ELEMENTOS DE SEGURIDAD) y muestra el diff. La configuración de seguridad nunca se cambia.', crBackup: 'Respaldo', crFile: 'Archivo', crGoal: '¿Qué hay que corregir? (opcional, máx. 500 caracteres)', crAi: 'Proponer con IA', crManual: 'Proponer texto manual', crManualPh: 'Pega aquí el archivo corregido completo (modo manual)', crChecks: 'Comprobaciones', crWarnings: 'Avisos', crRationale: 'Explicación de la IA (no verificada)', crDiff: 'Diferencias', crApprove: 'Aprobar…', crApproveHelp: 'Aprueba solo después de leer cada línea del diff.', crSend: 'Enviar al robot (cola)', crExport: 'Exportar el archivo al área de trabajo del Core', crList: 'Propuestas de corrección', crNone: 'Aún no hay respaldos con archivos de programa/instalación: crea uno en "Diagnosticar y respaldar".', crRejected: 'RECHAZADA — no se guardó nada', crWorking: 'Trabajando… (la IA local puede tardar unos minutos)', crNewName: 'Archivo nuevo', crAsk: 'La IA necesita más información (no se creó nada). Precisa el objetivo y vuelve a intentarlo:', crNoChange: 'La IA no propone ningún cambio (no se creó nada):' },
 };
 let lang = localStorage.getItem('urgo.lang') || ((navigator.language || 'en').startsWith('es') ? 'es' : 'en');
 const T = (k) => I18N[lang][k] || k;
-const SECTIONS = [['chat', '💬'], ['status', '🤖'], ['live', '📈'], ['program', '📄'], ['install', '🔧'], ['pstop', '⛔'], ['optim', '⚡'], ['backup', '🛟'], ['settings', '⚙']];
+const SECTIONS = [['chat', '💬'], ['status', '🤖'], ['live', '📈'], ['program', '📄'], ['install', '🔧'], ['pstop', '⛔'], ['optim', '⚡'], ['backup', '🛟'], ['corrections', '✎'], ['settings', '⚙']];
 const $ = (s, r = document) => r.querySelector(s);
 function fill(el, ...kids) { el.replaceChildren(...kids.flat(Infinity).filter((k) => k != null && k !== false)); }
 function h(tag, attrs, ...kids) { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs || {})) { if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (v !== false && v != null) e.setAttribute(k, v); } for (const kid of kids.flat()) if (kid != null) e.append(kid.nodeType ? kid : document.createTextNode(String(kid))); return e; }
 let token = sessionStorage.getItem('urgo.token') || '';
 async function api(path, opts = {}) {
-  const headers = { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) };
+  // userAction: set ONLY by button handlers for propose / approve / enable write / queue (the Core refuses those without this header).
+  const headers = { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}), ...(opts.userAction ? { 'x-ur-go-action': 'user' } : {}) };
   const r = await fetch('api/' + path, { ...opts, headers: { ...headers, ...(opts.headers || {}) }, body: opts.body && typeof opts.body !== 'string' ? JSON.stringify(opts.body) : opts.body });
   if (r.status === 401) { const t = prompt('UR GO access token'); if (t) { token = t; sessionStorage.setItem('urgo.token', t); return api(path, opts); } throw new Error('unauthorized'); }
   return r;
@@ -40,7 +49,7 @@ async function refreshStatus() {
     if (r.robotMode) chips.append(chip(`${r.robotMode} · ${r.safetyMode || '?'}`, r.safetyMode === 'NORMAL' ? 'ok' : 'bad'));
     chips.append(chip(status.program.label, status.program.level === 'full' ? 'ok' : 'warn'));
     if (r.dataOrigin === 'simulated') chips.append(h('span', { class: 'chip sim' }, '◆ SIMULATED DATA'));
-    chips.append(h('span', { class: 'chip' }, 'READ-ONLY'));
+    chips.append(status.writeEnabled ? h('span', { class: 'chip write' }, '⚠ WRITE MODE ON (new files only)') : h('span', { class: 'chip' }, 'READ-ONLY'));
   } catch (e) { const chips = $('#chips'); fill(chips, chip('Core unreachable', 'bad')); }
 }
 
@@ -131,9 +140,9 @@ const render = {
       h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: async () => { const r = await api('proposals', { method: 'POST', body: {} }); const j = await r.json(); if (!r.ok) alert(j.error); else render.optim(); } }, 'Create change proposal (diff + backup)')),
       ...rep.recommendations.map((r) => h('div', { class: 'card rec' }, h('span', { class: 'sev ' + r.severity }, r.severity), ' ', h('b', {}, r.title), h('dl', {}, ...[['Current condition', r.currentCondition], ['Proposed improvement', r.proposedImprovement], ['Technical explanation', r.technicalExplanation], ['Expected benefit', r.expectedBenefit], ['Potential risks', r.risks], ['Required validation', r.requiredValidation]].flatMap(([k, x]) => [h('dt', {}, k), h('dd', {}, x)])))),
       !rep.recommendations.length ? h('div', { class: 'card' }, 'No recommendations for the available program information.') : null,
-      h('h3', {}, 'Proposals (approval workflow)'), ...props.proposals.map((p) => h('div', { class: 'card' }, h('b', {}, `${p.id} · ${p.status}`), h('div', {}, `${p.programName} · ${p.changedLines} changed line(s) · original sha256 ${p.originalSha256.slice(0, 12)}…`),
+      h('h3', {}, 'Proposals (approval workflow)'), ...props.proposals.filter((p) => !p.backupId).map((p) => h('div', { class: 'card' }, h('b', {}, `${p.id} · ${p.status}`), h('div', {}, `${p.programName} · ${p.changedLines} changed line(s) · original sha256 ${p.originalSha256.slice(0, 12)}…`),
         h('div', { class: 'row' }, h('button', { class: 'btn', onclick: async () => { const d = await getJson('proposals/' + p.id); $('#diff-' + p.id).textContent = d.diff + '\n\n' + d.rollback; } }, 'Show diff + rollback'),
-          p.status === 'proposed' ? h('button', { class: 'btn primary', onclick: async () => { const by = prompt('Approver name'); if (!by) return; const c = prompt(`Type exactly:  APPROVE ${p.id}`); const r = await api('proposals/' + p.id + '/approve', { method: 'POST', body: { by, confirmation: c } }); if (!r.ok) alert((await r.json()).error); render.optim(); } }, 'Approve…') : null,
+          p.status === 'proposed' ? h('button', { class: 'btn primary', onclick: async () => { const by = prompt('Approver name'); if (!by) return; const c = prompt(`Type exactly:  APPROVE ${p.id}`); const r = await api('proposals/' + p.id + '/approve', { method: 'POST', userAction: true, body: { by, confirmation: c } }); if (!r.ok) alert((await r.json()).error); render.optim(); } }, 'Approve…') : null,
           p.status === 'approved' ? h('button', { class: 'btn primary', onclick: async () => { const r = await api('proposals/' + p.id + '/export', { method: 'POST' }); const j = await r.json(); alert(r.ok ? 'Exported to ' + j.dir + ' (nothing was sent to the robot)' : j.error); render.optim(); } }, 'Export files') : null),
         h('pre', { id: 'diff-' + p.id, style: 'display:block' }, ''))));
   },
@@ -180,6 +189,68 @@ const render = {
         h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: async () => { msg.textContent = '…'; const r = await api('backup/create', { method: 'POST', body: { label: label.value } }); const j = await r.json(); if (!r.ok) { msg.textContent = j.error; return; } msg.textContent = `${j.verified ? '✔' : '✖'} ${j.id} · ${j.fileCount} files${j.missing.length ? '\n' + T('bkMissing') + ':\n- ' + j.missing.join('\n- ') : ''}`; bkLast = msg.textContent; render.backup(); } }, T('bkNow'))), msg),
       h('h3', {}, T('bkList')), list.backups.length ? list.backups.map(backupCard) : h('div', { class: 'card' }, T('bkNone')),
       h('h3', {}, T('bkWork')), h('div', { class: 'card' }, workBox));
+  },
+  async corrections() {
+    const v = $('#view-corrections');
+    const [ws, list, props] = await Promise.all([getJson('write/status'), getJson('backups'), getJson('proposals')]);
+    const out = h('pre', { style: 'display:none' }, ''); const say = (t) => { out.style.display = 'block'; out.textContent = t; };
+    /* ---- write mode (prominent) ---- */
+    const approver = h('input', { type: 'text', maxlength: '80', placeholder: T('wmApprover') }); const PHRASE = 'I ALLOW UR GO TO SAVE NEW FILES ON THE ROBOT';
+    const conf = h('input', { type: 'text', placeholder: PHRASE, autocomplete: 'off' });
+    const qRow = (x) => h('li', {}, `${x.name} · ${x.status}${x.result && x.result.path ? ' · ' + x.result.path : ''}${x.result && x.result.error ? ' · ' + x.result.error : ''} · ${new Date(x.finishedAt || x.createdAt).toLocaleString()}`);
+    const wm = h('div', { class: 'card write-mode ' + (ws.enabled ? 'on' : 'off') },
+      h('h3', {}, T('wmTitle')), h('div', { class: 'wm-state' }, ws.enabled ? T('wmOn') : T('wmOff')),
+      ws.enabled ? h('div', { class: 'k' }, `${ws.enabledBy} · ${new Date(ws.enabledAt).toLocaleString()}`) : null,
+      h('div', { class: 'banner safety' }, T('wmLimits')),
+      ws.allowSimulated ? h('div', { class: 'banner sim' }, T('wmSim')) : null,
+      h('div', {}, h('b', {}, ws.blocked ? T('wmBlocked') + ': ' : ''), ws.blocked || T('wmReady')),
+      h('div', {}, `${T('wmAgent')}: ${ws.urcapAgent.seenAt ? new Date(ws.urcapAgent.seenAt).toLocaleString() + ' · ' + (ws.urcapAgent.localEnabled ? T('wmLocalOn') : T('wmLocalOff')) : T('wmNever')}`),
+      ws.enabled
+        ? h('div', { class: 'row' }, h('button', { class: 'btn danger', onclick: async () => { await api('write/disable', { method: 'POST', body: {} }); refreshStatus(); render.corrections(); } }, T('wmDisable')))
+        : h('div', {}, h('label', {}, T('wmApprover')), approver, h('label', {}, `${T('wmType')}  ${PHRASE}`), conf,
+          h('div', { class: 'row' }, h('button', { class: 'btn', onclick: async () => { const r = await api('write/enable', { method: 'POST', userAction: true, body: { approver: approver.value, confirmation: conf.value } }); const j = await r.json(); if (!r.ok) return say(j.error); refreshStatus(); render.corrections(); } }, T('wmEnable')))),
+      h('h3', {}, T('wmQueue')), ws.queue.length ? h('ul', {}, ws.queue.map(qRow)) : h('div', { class: 'k' }, T('wmEmpty')),
+      h('h3', {}, T('wmHistory')), ws.history.length ? h('ul', {}, ws.history.slice(0, 20).map(qRow)) : h('div', { class: 'k' }, T('wmEmpty')));
+    /* ---- propose ---- */
+    const OK_EXT = /\.(urp|urpx|installation|script|urscript)$/i;
+    const bSel = h('select', {}, list.backups.map((b) => h('option', { value: b.id }, `${b.label || b.id} · ${new Date(b.createdAt).toLocaleString()}`)));
+    const fSel = h('select', {});
+    const loadFiles = async () => { if (!bSel.value) return; const m = await getJson('backups/' + bSel.value); fill(fSel, m.files.filter((f) => f.source === 'robot-file' && OK_EXT.test(f.path)).map((f) => h('option', { value: f.path }, `${f.path.slice(12)} · ${f.bytes} B`))); };
+    bSel.addEventListener('change', loadFiles); await loadFiles();
+    const goal = h('input', { type: 'text', maxlength: '500', placeholder: T('crGoal') }); const manual = h('textarea', { class: 'big', placeholder: T('crManualPh') });
+    const result = h('div', {});
+    const showChecks = (checks) => h('ul', { class: 'steps' }, (checks || []).map((c) => h('li', { class: 'step ' + (c.ok ? 'ok' : 'unavailable') }, h('span', { class: 'ic' }, c.ok ? '✔' : '✖'), h('b', {}, c.id), ' — ', c.detail)));
+    const propose = async (mode) => {
+      if (!fSel.value) return; fill(result, h('div', { class: 'card' }, T('crWorking')));
+      const r = await api('correct/propose', { method: 'POST', userAction: true, body: { backupId: bSel.value, file: fSel.value, goal: goal.value, mode, ...(mode === 'manual' ? { manualText: manual.value } : {}) } }); const j = await r.json();
+      if (!r.ok) return fill(result, h('div', { class: 'card' }, h('b', {}, j.rejected ? T('crRejected') : '✖'), h('div', {}, j.error), j.checks ? [h('h3', {}, T('crChecks')), showChecks(j.checks)] : null, j.rationale ? [h('h3', {}, T('crRationale')), h('pre', {}, j.rationale)] : null));
+      if (j.decision && j.decision !== 'proposed') return fill(result, h('div', { class: 'card' }, h('b', {}, j.decision === 'needs-clarification' ? T('crAsk') : T('crNoChange')), h('pre', {}, j.question || '—')));
+      fill(result, proposalCard({ id: j.proposalId, status: 'proposed', targetName: j.name, kind: j.kind, proposedSha256: j.sha256, checks: j.checks, warnings: j.warnings, rationale: j.rationale, diff: j.diff, programName: fSel.value.slice(12) }, true));
+    };
+    const proposalCard = (p, open) => {
+      const diff = h('pre', { style: open ? '' : 'display:none' }, p.diff || ''); const msg = h('pre', { style: 'display:none' }, '');
+      const note = (t) => { msg.style.display = 'block'; msg.textContent = t; };
+      const sha8 = (p.proposedSha256 || '').slice(0, 8); const by = h('input', { type: 'text', maxlength: '80', placeholder: T('wmApprover') }); const typed = h('input', { type: 'text', placeholder: 'APPLY ' + sha8, autocomplete: 'off' });
+      return h('div', { class: 'card' }, h('b', {}, `${T('crNewName')}: ${p.targetName}`), h('div', { class: 'k' }, `${p.id} · ${p.status} · ${p.kind} · ${p.programName} → sha256 ${sha8}…`),
+        (p.warnings || []).map((w) => h('div', { class: 'banner safety' }, '⚠ ' + w)),
+        h('h3', {}, T('crChecks')), showChecks(p.checks),
+        p.rationale ? [h('h3', {}, T('crRationale')), h('pre', {}, p.rationale)] : null,
+        h('h3', {}, T('crDiff')), h('button', { class: 'btn', onclick: async () => { if (!diff.textContent) diff.textContent = (await getJson('proposals/' + p.id)).diff; diff.style.display = diff.style.display === 'none' ? '' : 'none'; } }, T('crDiff')), diff,
+        p.status === 'proposed' ? h('div', {}, h('div', { class: 'k' }, T('crApproveHelp')), h('label', {}, T('wmApprover')), by, h('label', {}, `${T('wmType')}  APPLY ${sha8}`), typed,
+          h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: async () => { const r = await api('proposals/' + p.id + '/approve', { method: 'POST', userAction: true, body: { by: by.value, confirmation: typed.value } }); if (!r.ok) return note((await r.json()).error); render.corrections(); } }, T('crApprove')))) : null,
+        p.status === 'approved' || p.status === 'exported' ? h('div', { class: 'row' },
+          h('button', { class: 'btn primary', onclick: async () => { const r = await api('write/queue', { method: 'POST', userAction: true, body: { proposalId: p.id } }); const j = await r.json(); if (!r.ok) return note(j.error + ':\n- ' + (j.reasons || []).join('\n- ')); render.corrections(); } }, T('crSend')),
+          h('button', { class: 'btn', onclick: async () => { const r = await api('proposals/' + p.id + '/export', { method: 'POST' }); const j = await r.json(); note(r.ok ? j.dir : j.error); } }, T('crExport'))) : null,
+        msg);
+    };
+    const corrs = props.proposals.filter((p) => p.backupId).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+    fill(v, h('h2', {}, T('corrections')), wm, out,
+      h('div', { class: 'card' }, h('div', { class: 'banner safety' }, T('crNote')),
+        list.backups.length ? [h('label', {}, T('crBackup')), bSel, h('label', {}, T('crFile')), fSel, h('label', {}, T('crGoal')), goal,
+          h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: () => propose('ai') }, T('crAi'))), manual,
+          h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => propose('manual') }, T('crManual')))] : h('div', {}, T('crNone'))),
+      result,
+      h('h3', {}, T('crList')), corrs.length ? corrs.map((p) => proposalCard(p, false)) : h('div', { class: 'card k' }, T('wmEmpty')));
   },
   async settings() {
     const v = $('#view-settings'); const c = await getJson('config'); const ai = await getJson('ai/status'); const kb = await getJson('knowledge');

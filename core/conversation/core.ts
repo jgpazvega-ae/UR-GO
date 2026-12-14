@@ -23,6 +23,8 @@ import { KnowledgeBase, Citation } from '../../knowledge/retrieval/knowledge';
 import { classifyProgramContext } from '../../robot/program/urscript';
 import { buildDiagnostic, Diagnostic } from '../backup/diagnostic';
 import { BackupStore, BackupLimits, BackupError } from '../backup/store';
+import { CorrectionService } from '../correction/service';
+import { WriteController } from '../writer/writer';
 
 export const CORE_VERSION = '0.1.0';
 
@@ -34,7 +36,13 @@ export type ChatEvent =
   | { type: 'done'; stats?: { promptTokens?: number; evalTokens?: number; totalMs?: number }; footer?: string }
   | { type: 'error'; message: string; kind: string };
 
-export interface CoreOptions { config: ConfigStore; connector?: RobotConnector; audit?: AuditLog; backupLimits?: Partial<BackupLimits> }
+export interface CoreOptions {
+  config: ConfigStore; connector?: RobotConnector; audit?: AuditLog; backupLimits?: Partial<BackupLimits>;
+  /** TEST ONLY: lets guarded write mode treat a simulated controller as live (contract 2 `writeMode.allowSimulated`). Not settable via API, config or env. */
+  writeAllowSimulated?: boolean;
+  /** Environment seen by the write controller (default process.env). Only `UR_GO_WRITE_DISABLE` is read, and it can only force write mode OFF. */
+  env?: NodeJS.ProcessEnv;
+}
 
 /** Wires every UR GO module together. Platform adapters (PolyScope 5 / X) only talk to this class through the HTTP API. */
 export class UrGoCore {
@@ -50,6 +58,8 @@ export class UrGoCore {
   readonly proposals: ProposalStore;
   readonly history: HistoryStore;
   readonly backups: BackupStore;
+  readonly corrections: CorrectionService;
+  readonly writer: WriteController;
   private lastDiag: Diagnostic | null = null;
   private resolution: { at: number; value: ModelResolution } | null = null;
   private aborts = new Map<string, AbortController>();
@@ -64,13 +74,20 @@ export class UrGoCore {
     this.connector = opts.connector ?? new UrRobotConnector(() => this.get());
     this.monitor = new MonitoringEngine(this.connector, () => this.get());
     this.kb = new KnowledgeBase(new VectorStore(path.join(dd, 'knowledge', 'store.json')), this.provider, () => this.get().ai.embeddingModel);
-    this.proposals = new ProposalStore(path.join(dd, 'proposals'));
     this.history = new HistoryStore(path.join(dd, 'history'));
     this.backups = new BackupStore(dd, { limits: opts.backupLimits });
+    this.proposals = new ProposalStore(path.join(dd, 'proposals'), { workDir: this.backups.workDir });
+    this.corrections = new CorrectionService({
+      backups: this.backups, proposals: this.proposals, audit: this.audit, maxTextBytes: () => this.get().security.maxImportBytes,
+      ai: { resolveModel: async () => (await this.resolveModel()).selected, chatStream: (m, o) => this.provider.chatStream(m, o), settings: () => ({ temperature: this.get().ai.temperature, numCtx: this.get().ai.numCtx, requestTimeoutMs: this.get().ai.requestTimeoutMs }) },
+    });
+    this.writer = new WriteController({ dataDir: dd, audit: this.audit, proposals: this.proposals, context: () => this.context(), recheck: (p) => this.corrections.recheck(p), allowSimulated: opts.writeAllowSimulated === true, env: opts.env });
   }
 
   get(): UrGoConfig { return this.cfg.get(); }
-  start() { this.monitor.start(); this.connector.start(); this.audit.write('system', 'core.start', 'ok', { mode: 'read-only' }); }
+  start() { this.monitor.start(); this.connector.start(); this.audit.write('system', 'core.start', 'ok', { mode: this.writer.enabled ? 'guarded-write' : 'read-only' }); }
+  /** 'read-only' unless the opt-in guarded write mode is enabled (it can then only create NEW files through the URCap). */
+  mode(): 'read-only' | 'guarded-write' { return this.writer.enabled ? 'guarded-write' : 'read-only'; }
   stop() { this.connector.stop(); this.monitor.stop(); for (const a of this.aborts.values()) a.abort(); }
 
   // ---------- configuration ----------
@@ -201,6 +218,15 @@ export class UrGoCore {
     this.audit.write(actor, 'work.copy', 'ok', { id, file: r.item.sourcePath, workId: r.item.workId, editable });
     return { workId: r.item.workId, name: r.item.name, path: r.path, editable, note };
   }
+
+  // ---------- corrections + guarded write mode (contract 2; docs/security.md) ----------
+  async proposeCorrection(body: unknown, actor = 'api') { assertOperationAllowed('correction.propose'); return this.corrections.propose(body, actor); }
+  writeStatus() { assertOperationAllowed('write.status'); return this.writer.status(); }
+  writeEnable(approver: unknown, confirmation: unknown, actor = 'api') { assertOperationAllowed('write.enable'); return this.writer.enable(approver, confirmation, actor); }
+  writeDisable(actor = 'api') { assertOperationAllowed('write.disable'); this.writer.disable(actor); }
+  writeQueue(proposalId: unknown, actor = 'api') { assertOperationAllowed('write.queue'); return this.writer.queue(proposalId, actor); }
+  writePending(localEnabled: boolean, actor = 'urcap') { assertOperationAllowed('write.deliver'); return this.writer.pending(localEnabled, actor); }
+  writeResult(body: unknown, actor = 'urcap') { assertOperationAllowed('write.result'); return this.writer.result(body, actor); }
 
   // ---------- chat ----------
   suggestedQuestions(lang: Lang = 'en') { return SUGGESTED_QUESTIONS[lang]; }

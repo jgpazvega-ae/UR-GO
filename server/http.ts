@@ -5,10 +5,11 @@ import * as path from 'path';
 import * as crypto from 'crypto';
 import { UrGoCore, CORE_VERSION } from '../core/conversation/core';
 import { BackupError, BACKUP_ID_RE } from '../core/backup/store';
+import { CorrectionError } from '../core/correction/service';
 import { pipeline } from 'stream';
 import { reportToText } from '../core/diagnostics/protective-stop';
 import { detectLanguage } from '../ai/prompts/system';
-import { safeId } from '../core/security/policy';
+import { safeId, requiresUserAction, isUserAction, USER_ACTION_HEADER } from '../core/security/policy';
 import { RtdeSample } from '../shared/models/robot';
 import { Pairing } from './pairing';
 
@@ -49,13 +50,13 @@ export function createHttpServer(core: UrGoCore): http.Server {
     const url = new URL(req.url ?? '/', 'http://x');
     const origin = req.headers.origin;
     const cors: Record<string, string> = {};
-    if (origin && cfg.server.corsOrigins.includes(origin)) { cors['access-control-allow-origin'] = origin; cors['vary'] = 'Origin'; cors['access-control-allow-headers'] = 'content-type, authorization'; cors['access-control-allow-methods'] = 'GET,POST,PUT,DELETE,OPTIONS'; }
+    if (origin && cfg.server.corsOrigins.includes(origin)) { cors['access-control-allow-origin'] = origin; cors['vary'] = 'Origin'; cors['access-control-allow-headers'] = 'content-type, authorization, ' + USER_ACTION_HEADER; cors['access-control-allow-methods'] = 'GET,POST,PUT,DELETE,OPTIONS'; }
     if (req.method === 'OPTIONS') { res.writeHead(204, cors); return res.end(); }
 
     try {
       const p = url.pathname;
       if (!p.startsWith('/api/') && p !== '/health') return serveStatic(p, res);
-      if (p === '/health') return send(res, 200, { ok: true, name: 'UR GO Core', version: CORE_VERSION, mode: 'read-only' }, cors);
+      if (p === '/health') return send(res, 200, { ok: true, name: 'UR GO Core', version: CORE_VERSION, mode: core.mode() }, cors);
       // CSRF / DNS-rebinding defence for the local API: Host must be loopback or the configured host, Origin (if any) must be same-origin or allowlisted,
       // and bodies must be declared JSON (a cross-site "simple" text/plain POST can't pass).
       const hostName = (req.headers.host ?? '').replace(/:\d+$/, '').replace(/^\[|\]$/g, '');
@@ -81,10 +82,15 @@ export function createHttpServer(core: UrGoCore): http.Server {
       const m = req.method ?? 'GET';
       if (m === 'POST' && p === '/api/pair/start') { const r = pairing.start(); core.audit.write('user', 'api.pair.start', 'ok', {}); return send(res, 200, r, cors); }
       const json = (b: unknown, s = 200) => send(res, s, b, cors);
+      // Propose / approve / enable write / queue: only from an explicit user action in a UI (never from the chat/AI path).
+      if (requiresUserAction(m, p) && !isUserAction(req.headers)) {
+        core.audit.write('api', 'user-action.missing', 'denied', { path: p.slice(0, 120) });
+        return json({ error: `this action needs an explicit user action (header "X-UR-GO-Action: user" from the UI)` }, 403);
+      }
 
       if (m === 'GET' && p === '/api/status') {
         const ctx = core.context(); const ai = await core.aiStatus();
-        return json({ product: 'UR GO', version: CORE_VERSION, mode: 'read-only', ai: { reachable: ai.health.reachable, version: ai.health.version, model: ai.selectedModel, isQwen: ai.modelIsQwen, error: ai.health.error, warnings: ai.warnings }, robot: { connection: ctx.connection, model: ctx.robot.robotModel.value, robotMode: ctx.robot.robotMode.value, safetyMode: ctx.robot.safetyMode.value, programState: ctx.robot.programRuntimeState.value, protectiveStop: ctx.robot.protectiveStop.value, emergencyStop: ctx.robot.emergencyStop.value, dataOrigin: ctx.dataOrigin }, program: { level: ctx.program.level, label: ctx.program.levelLabel, name: ctx.program.loadedProgramName }, installationAvailable: ctx.installation.available });
+        return json({ product: 'UR GO', version: CORE_VERSION, mode: core.mode(), writeEnabled: core.writer.enabled, ai: { reachable: ai.health.reachable, version: ai.health.version, model: ai.selectedModel, isQwen: ai.modelIsQwen, error: ai.health.error, warnings: ai.warnings }, robot: { connection: ctx.connection, model: ctx.robot.robotModel.value, robotMode: ctx.robot.robotMode.value, safetyMode: ctx.robot.safetyMode.value, programState: ctx.robot.programRuntimeState.value, protectiveStop: ctx.robot.protectiveStop.value, emergencyStop: ctx.robot.emergencyStop.value, dataOrigin: ctx.dataOrigin }, program: { level: ctx.program.level, label: ctx.program.levelLabel, name: ctx.program.loadedProgramName }, installationAvailable: ctx.installation.available });
       }
       if (m === 'GET' && p === '/api/context') return json(core.context());
       // Messages published by the controller itself (read-only primary interface). Text is verbatim and untrusted: clients must render it as text.
@@ -129,6 +135,7 @@ export function createHttpServer(core: UrGoCore): http.Server {
       if (m === 'POST' && p === '/api/installation/import') { const r = core.importInstallationJson(await readBody(req, bodyLimit), 'api'); return r.ok ? json({ ok: true }) : json({ errors: r.errors }, 400); }
 
       if (m === 'GET' && p === '/api/proposals') return json({ proposals: core.proposals.list().map(({ originalText, proposedText, ...x }) => x) });
+      // (correction proposals from /api/correct/propose are listed here too; they carry kind/backupId/targetName/fileKind and need "APPLY <sha8>" to approve)
       if (m === 'POST' && p === '/api/proposals') {
         if (!core.stores.program) return json({ error: 'No program text has been imported; nothing to propose changes for.' }, 400);
         const rep = core.programReport(); const b = (await readBody(req, 65536)) as { recommendationIds?: string[] };
@@ -167,6 +174,28 @@ export function createHttpServer(core: UrGoCore): http.Server {
           return void pipeline(stream, res, (err) => { if (err) core.audit.write('system', 'backup.download', 'error', { id, message: err.message.slice(0, 200) }); });
         }
         if (m === 'POST' && act === 'work-copy') { const b = (await readBody(req, 4096)) as { file?: unknown }; return json(core.workCopy(id, b.file, 'api')); }
+      }
+
+      // ---- Corrections + opt-in guarded write mode (contract 2, docs/security.md). Default OFF. The Core never writes to the robot itself:
+      // the URCap polls /api/write/pending and creates a NEW file only when every precondition holds and its own local switch is on. ----
+      if (m === 'POST' && p === '/api/correct/propose') {
+        const b = await readBody(req, bodyLimit);
+        try { return json(await core.proposeCorrection(b, 'api')); }
+        catch (e) { if (e instanceof CorrectionError) return json({ error: e.message, ...e.body }, e.status); throw e; }
+      }
+      if (m === 'GET' && p === '/api/write/status') return json(core.writeStatus());
+      if (m === 'POST' && p === '/api/write/enable') {
+        const b = (await readBody(req, 4096)) as { approver?: unknown; confirmation?: unknown };
+        const r = core.writeEnable(b.approver, b.confirmation, 'api'); return r.ok ? json(core.writeStatus()) : json({ error: r.error }, r.status);
+      }
+      if (m === 'POST' && p === '/api/write/disable') { await readBody(req, 4096); core.writeDisable('api'); return json(core.writeStatus()); }
+      if (m === 'POST' && p === '/api/write/queue') {
+        const b = (await readBody(req, 4096)) as { proposalId?: unknown }; const r = core.writeQueue(b.proposalId, 'api');
+        return r.ok ? json({ queued: true, id: r.id }) : json({ error: r.error, reasons: r.reasons }, 409);
+      }
+      if (m === 'GET' && p === '/api/write/pending') return json(core.writePending(url.searchParams.get('localEnabled') === '1', 'urcap'));
+      if (m === 'POST' && p === '/api/write/result') {
+        const r = core.writeResult(await readBody(req, 8192), 'urcap'); return r.ok ? json({ ok: true }) : json({ error: r.error }, r.status);
       }
 
       if (m === 'GET' && p === '/api/knowledge') return json({ documents: core.kb.listDocuments() });
